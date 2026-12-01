@@ -160,21 +160,6 @@ pub trait Language: Send + Sync {
         format!("LVM_{}_VERSION", self.name().to_uppercase())
     }
 
-    fn package_manager_binary(&self) -> Option<&'static str> {
-        None
-    }
-
-    /// Executable file name of the package manager, including any
-    /// platform-specific extension (e.g. `npm.cmd` on Windows).
-    fn package_manager_executable(&self) -> Option<String> {
-        self.package_manager_binary()
-            .map(|b| format!("{b}{}", std::env::consts::EXE_SUFFIX))
-    }
-
-    fn packages_dir_name(&self) -> Option<&'static str> {
-        None
-    }
-
     fn rc_version(&self) -> Result<Option<String>> {
         Ok(None)
     }

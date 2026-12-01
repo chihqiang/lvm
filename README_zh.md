@@ -224,7 +224,7 @@ lvm current rust
 
 | Command | Description |
 | ------- | ----------- |
-| `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--offline`、`--reinstall-packages-from` |
+| `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--offline` |
 | `lvm uninstall <language> <version>` | 卸载已安装版本 |
 | `lvm use [language] [version]` | 切换**全局**版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 最新版查找。支持 `--save`。使用 `--shell <bash\|zsh\|fish\|powershell>` 只输出 shell 激活代码而不改全局软链接，`--reset --shell <shell>` 清理项目级覆盖 |
 | `lvm list <language>` | 列出已安装版本（标记 current） |
@@ -301,16 +301,6 @@ lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 
 lvm install node 22 --save
 lvm use go 1.22 --save
 ```
-
-### `--reinstall-packages-from` — 迁移全局包（仅 Node.js）
-
-升级 Node.js 版本时，从旧版本迁移所有全局包：
-
-```bash
-lvm install node 22 --reinstall-packages-from=20.14.0
-```
-
-该命令列出旧版本的全局包，在新版本上重新安装（跳过 `npm`、`corepack`）。
 
 ## Features
 

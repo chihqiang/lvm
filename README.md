@@ -224,7 +224,7 @@ lvm current rust
 
 | Command | Description |
 | --------- | ------------- |
-| `lvm install [language] [version]` | Install a version. Without arguments, installs all from `.lvmrc`; falls back to per-language RC files (`.nvmrc` for Node) if no `.lvmrc`. Supports `--lts`, `--save`, `--offline`, `--reinstall-packages-from` |
+| `lvm install [language] [version]` | Install a version. Without arguments, installs all from `.lvmrc`; falls back to per-language RC files (`.nvmrc` for Node) if no `.lvmrc`. Supports `--lts`, `--save`, `--offline` |
 | `lvm uninstall <language> <version>` | Uninstall a version |
 | `lvm use [language] [version]` | Switch the **global** version. Without version, resolves via `.lvmrc` → RC file (`.nvmrc` for Node) → latest. Supports `--save`. Use `--shell <bash\|zsh\|fish\|powershell>` to print shell activation code instead of changing global symlinks, and `--reset --shell <shell>` to clear project overrides |
 | `lvm list <language>` | List installed versions (marks the current one) |
@@ -301,16 +301,6 @@ Use `--save` / `-w` to automatically write `.lvmrc` after install or switch:
 lvm install node 22 --save
 lvm use go 1.22 --save
 ```
-
-### `--reinstall-packages-from` — Migrate global packages (Node.js only)
-
-When upgrading Node.js versions, reinstall all global packages from a previous version:
-
-```bash
-lvm install node 22 --reinstall-packages-from=20.14.0
-```
-
-This lists global packages from the old version and installs them on the new one (skips `npm`, `corepack`).
 
 ## Features
 

@@ -30,12 +30,6 @@ pub(crate) fn install_subcommand() -> Command {
                 .default_missing_value("*"),
         )
         .arg(
-            Arg::new("reinstall-packages-from")
-                .long("reinstall-packages-from")
-                .help("Reinstall global packages from a version")
-                .value_name("VERSION"),
-        )
-        .arg(
             Arg::new("offline")
                 .long("offline")
                 .help("Install from cache only (no network)")

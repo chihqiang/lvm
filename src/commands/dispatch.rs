@@ -30,9 +30,6 @@ pub(crate) fn execute(
             let save = sub.get_flag("save");
             let lts = sub.get_one::<String>("lts").map(String::as_str);
             let offline = sub.get_flag("offline");
-            let reinstall_from = sub
-                .get_one::<String>("reinstall-packages-from")
-                .map(String::as_str);
 
             language::set_offline(offline);
 
@@ -72,11 +69,6 @@ pub(crate) fn execute(
             commands::install_plans(registry, &plans)?;
             if save && let Some(msg) = write_current_versions_to_lvmrc(registry, &plans)? {
                 output::info(msg);
-            }
-            if let Some(from_ver) = reinstall_from {
-                for (lang, _) in &plans {
-                    commands::reinstall_packages(registry, lang, from_ver)?;
-                }
             }
             Ok(())
         }

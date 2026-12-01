@@ -155,18 +155,6 @@ impl Language for NodeLanguage {
         NodeLanguage::fetch_latest_version()
     }
 
-    fn package_manager_binary(&self) -> Option<&'static str> {
-        Some("npm")
-    }
-
-    fn package_manager_executable(&self) -> Option<String> {
-        Some(config::npm_executable_name())
-    }
-
-    fn packages_dir_name(&self) -> Option<&'static str> {
-        Some("node_modules")
-    }
-
     fn rc_version(&self) -> Result<Option<String>> {
         match read_nvmrc()? {
             Some(v) if !v.is_empty() => resolve_nvmrc_version(&v).map(Some),
