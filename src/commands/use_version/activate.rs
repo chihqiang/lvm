@@ -165,6 +165,12 @@ pub(crate) fn use_shell(
         for dir in language.env_extra_paths() {
             push_unique(&mut system_paths, dir);
         }
+        // The legacy shared bin directory links every language into `current`,
+        // so it has to be removed to let `system` resolve outside of LVM.
+        push_unique(
+            &mut system_paths,
+            config::lvm_home_cached().join(config::BIN_DIR),
+        );
         if let Some(global) = language.global_current_version()? {
             push_unique(
                 &mut system_paths,

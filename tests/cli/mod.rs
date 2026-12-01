@@ -193,16 +193,58 @@ fn use_shell_does_not_clobber_shared_pub_cache() {
 
 #[cfg(unix)]
 #[test]
-fn env_includes_current_bin_dirs_for_all_languages() {
+fn env_includes_only_globally_active_languages() {
     let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
     let project = temp.path().join("project");
     fs::create_dir_all(&project).unwrap();
+
+    let current_dir = lvm_home(&temp).join("current");
+    fs::create_dir_all(&current_dir).unwrap();
+    std::os::unix::fs::symlink(
+        lvm_home(&temp).join("node").join("v20.0.0"),
+        current_dir.join("node"),
+    )
+    .unwrap();
 
     let output = run(&temp, &project, &["env"]);
     assert!(output.status.success());
 
     let out = stdout(&output);
     assert!(out.contains("current/node/bin"), "{out}");
-    assert!(out.contains("current/java/bin"), "{out}");
+    assert!(!out.contains("current/java/bin"), "{out}");
     assert!(out.contains("LVM_BASE_INIT=1"), "{out}");
+    let legacy_bin = format!("{}:", lvm_home(&temp).join("bin").display());
+    assert!(
+        out.contains(&legacy_bin),
+        "legacy bin must be a fallback: {out}"
+    );
+    let node_dir = format!("{}:", lvm_home(&temp).join("current/node/bin").display());
+    let node_pos = out.find(&node_dir).expect("node bin missing");
+    let legacy_pos = out.find(&legacy_bin).expect("legacy bin missing");
+    assert!(
+        node_pos < legacy_pos,
+        "current dirs must precede bin: {out}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn use_shell_system_override_removes_lvm_bin_from_path() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=system\n").unwrap();
+
+    let output = run(&temp, &project, &["use", "--shell", "bash"]);
+    assert!(output.status.success());
+
+    let out = stdout(&output);
+    assert!(out.contains("export LVM_NODE_VERSION='system'"), "{out}");
+    let legacy_bin = lvm_home(&temp).join("bin");
+    assert!(
+        out.contains(&format!("'{}'", legacy_bin.display())),
+        "system must strip legacy bin: {out}"
+    );
 }

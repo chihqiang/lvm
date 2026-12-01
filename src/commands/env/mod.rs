@@ -15,16 +15,24 @@ pub(crate) fn env(registry: &LanguageRegistry) {
     let mut path_entries: Vec<std::path::PathBuf> = Vec::new();
     let mut extra_vars = Vec::new();
     for name in registry.list_names() {
-        if let Some(lang) = registry.get(name) {
-            for dir in std::iter::once(lang.current_bin_dir()).chain(lang.env_extra_paths()) {
-                if !path_entries.contains(&dir) {
-                    path_entries.push(dir);
-                }
-            }
-            if lang.global_current_version().is_ok_and(|v| v.is_some()) {
-                extra_vars.extend(lang.env_extra_vars());
+        let Some(lang) = registry.get(name) else {
+            continue;
+        };
+        if !lang.global_current_version().is_ok_and(|v| v.is_some()) {
+            continue;
+        }
+        for dir in std::iter::once(lang.current_bin_dir()).chain(lang.env_extra_paths()) {
+            if !path_entries.contains(&dir) {
+                path_entries.push(dir);
             }
         }
+        extra_vars.extend(lang.env_extra_vars());
+    }
+    // Keep the legacy bin directory as a final fallback for setups that rely
+    // on ~/.lvm/bin symlinks; language `current` dirs take precedence.
+    let bin_path = lvm_home_path.join(config::BIN_DIR);
+    if !path_entries.contains(&bin_path) {
+        path_entries.push(bin_path);
     }
 
     let sep = language::path_separator();
