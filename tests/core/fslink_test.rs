@@ -69,23 +69,17 @@ fn test_format_installed_versions() {
         "18.0.0".to_string(),
     ];
 
-    // no current or default
-    let formatted = lvm::core::fslink::format_installed_versions("", None, None, &versions);
+    // no current
+    let formatted = lvm::core::fslink::format_installed_versions("", None, &versions);
     assert_eq!(formatted, vec!["22.0.0", "20.0.0", "18.0.0"]);
 
     // with current
-    let formatted =
-        lvm::core::fslink::format_installed_versions("", Some("22.0.0"), None, &versions);
+    let formatted = lvm::core::fslink::format_installed_versions("", Some("22.0.0"), &versions);
     assert_eq!(formatted[0], "22.0.0 (current)");
     assert_eq!(formatted[1], "20.0.0");
 
-    // with current and default same
-    let formatted =
-        lvm::core::fslink::format_installed_versions("", Some("22.0.0"), Some("22.0.0"), &versions);
-    assert_eq!(formatted[0], "22.0.0 (current, default)");
-
     // with prefix
-    let formatted = lvm::core::fslink::format_installed_versions("v", None, None, &versions);
+    let formatted = lvm::core::fslink::format_installed_versions("v", None, &versions);
     assert_eq!(formatted[0], "v22.0.0");
 }
 

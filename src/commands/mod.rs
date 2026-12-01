@@ -1,4 +1,3 @@
-pub(crate) mod alias;
 pub(crate) mod cache;
 pub(crate) mod cli;
 pub(crate) mod current;
@@ -18,7 +17,6 @@ pub(crate) mod which;
 
 use lvm::core::config;
 
-pub(crate) use alias::{alias, unalias};
 pub(crate) use cache::cache_clear;
 pub(crate) use current::{current, current_all};
 pub(crate) use debug::debug;

@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::core::alias;
 use crate::core::config;
 use crate::core::fslink;
 use crate::core::report::report;
@@ -186,7 +185,7 @@ pub trait Language: Send + Sync {
         vec![]
     }
 
-    fn use_version(&self, version: &str, set_default: bool) -> Result<()> {
+    fn use_version(&self, version: &str) -> Result<()> {
         let version_dir = self.version_dir(version);
 
         if !self.is_installed(&version_dir) {
@@ -201,11 +200,6 @@ pub trait Language: Send + Sync {
         )?;
 
         self.post_switch(version)?;
-
-        if set_default {
-            alias::set_default_version(self.name(), version)
-                .context("Failed to write default config")?;
-        }
 
         report(format!("Switched to {} {version}!", self.name()));
         Ok(())
@@ -253,7 +247,6 @@ pub trait Language: Send + Sync {
         Ok(fslink::format_installed_versions(
             self.version_prefix(),
             self.current_version()?.as_deref(),
-            alias::get_default_version(self.name())?.as_deref(),
             versions,
         ))
     }

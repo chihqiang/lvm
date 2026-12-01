@@ -10,14 +10,8 @@ use lvm::core::display;
 
 /// Format a version line with optional color highlighting.
 fn format_version_line(v: &str, use_color: bool) -> String {
-    if use_color {
-        if v.contains(language::CURRENT_MARKER) || v.contains(language::CURRENT_DEFAULT_MARKER) {
-            format!("{}{}{}", display::COLOR_GREEN_BOLD, v, display::COLOR_RESET)
-        } else if v.contains(language::DEFAULT_MARKER) {
-            format!("{}{}{}", display::COLOR_YELLOW, v, display::COLOR_RESET)
-        } else {
-            v.to_string()
-        }
+    if use_color && v.contains(language::CURRENT_MARKER) {
+        format!("{}{}{}", display::COLOR_GREEN_BOLD, v, display::COLOR_RESET)
     } else {
         v.to_string()
     }

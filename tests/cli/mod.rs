@@ -63,7 +63,6 @@ fn use_shell_exports_project_version_without_touching_global_symlinks() {
     assert!(out.contains("export LVM_NODE_VERSION='20.0.0'"), "{out}");
     assert!(out.contains("v20.0.0/bin"), "{out}");
     assert!(!lvm_home(&temp).join("current").join("node").exists());
-    assert!(!lvm_home(&temp).join("aliases").join("node").exists());
 }
 
 #[test]
@@ -331,29 +330,6 @@ echo "head=${{PATH%%:*}}"
         )),
         "project dir must stay first: {out}"
     );
-}
-
-#[test]
-fn use_shell_resolves_alias_names_from_lvmrc() {
-    let temp = TempDir::new().unwrap();
-    write_fake_version(&temp, "node", "v20.0.0", "node");
-    let aliases = lvm_home(&temp).join("aliases").join("node");
-    fs::create_dir_all(&aliases).unwrap();
-    fs::write(aliases.join("team"), "20.0.0").unwrap();
-
-    let project = temp.path().join("project");
-    fs::create_dir_all(&project).unwrap();
-    fs::write(project.join(".lvmrc"), "node=team\n").unwrap();
-
-    let output = run(&temp, &project, &["use", "--shell", "bash"]);
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let out = stdout(&output);
-    assert!(out.contains("export LVM_NODE_VERSION='20.0.0'"), "{out}");
 }
 
 #[test]

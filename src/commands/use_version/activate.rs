@@ -2,9 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use anyhow::Result;
-use lvm::core::alias;
 use lvm::core::config;
-use lvm::language::{Language, LanguageRegistry};
+use lvm::language::LanguageRegistry;
 
 use crate::commands::shell::Shell;
 use crate::commands::{is_manageable, output, try_resolve_installed_local};
@@ -18,16 +17,6 @@ enum Planned {
 fn push_unique(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
     if !dirs.contains(&dir) {
         dirs.push(dir);
-    }
-}
-
-/// Resolve an alias (e.g. `default` or a user-defined name) to its version.
-/// Values that are not valid alias names (`lts/iron`, bare versions) are
-/// returned unchanged.
-fn resolve_alias(p: &dyn Language, value: &str) -> String {
-    match alias::get_alias(p.name(), value) {
-        Ok(Some(target)) => target,
-        Ok(None) | Err(_) => value.to_string(),
     }
 }
 
@@ -66,8 +55,7 @@ pub(crate) fn use_shell(
         };
         let state = match version.as_deref() {
             Some(v) => {
-                let candidate = resolve_alias(language, v.trim());
-                let candidate = candidate.trim();
+                let candidate = v.trim();
                 if candidate == config::SYSTEM_VERSION_KEYWORD {
                     Planned::System
                 } else {

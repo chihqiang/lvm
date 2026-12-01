@@ -30,7 +30,6 @@ pub(crate) fn execute(
             let save = sub.get_flag("save");
             let lts = sub.get_one::<String>("lts").map(String::as_str);
             let offline = sub.get_flag("offline");
-            let no_default = sub.get_flag("no-default");
             let reinstall_from = sub
                 .get_one::<String>("reinstall-packages-from")
                 .map(String::as_str);
@@ -70,7 +69,7 @@ pub(crate) fn execute(
                     !is_system
                 });
             }
-            commands::install_plans(registry, &plans, no_default)?;
+            commands::install_plans(registry, &plans)?;
             if save && let Some(msg) = write_current_versions_to_lvmrc(registry, &plans)? {
                 output::info(msg);
             }
@@ -84,8 +83,6 @@ pub(crate) fn execute(
         Some(("use", sub)) => {
             let arg_lang = sub.get_one::<String>("language").map(String::as_str);
             let arg_ver = sub.get_one::<String>("version").map(String::as_str);
-            let no_default = sub.get_flag("no-default");
-            let set_default = !no_default;
             let skip_install = sub.get_flag("skip-install");
             let save = sub.get_flag("save");
             let shell = sub.get_one::<String>("shell").map(String::as_str);
@@ -125,7 +122,7 @@ pub(crate) fn execute(
             }
 
             for (lang, ver) in &plans {
-                commands::use_version(registry, lang, ver.as_deref(), set_default, skip_install)?;
+                commands::use_version(registry, lang, ver.as_deref(), skip_install)?;
             }
             if save && let Some(msg) = write_current_versions_to_lvmrc(registry, &plans)? {
                 output::info(msg);
@@ -154,17 +151,6 @@ pub(crate) fn execute(
                 .get_one::<String>("version")
                 .map_or("current", String::as_str);
             commands::which(registry, language, version)
-        }
-        Some(("alias", sub)) => {
-            let language = req_arg(sub, "language")?;
-            let name = sub.get_one::<String>("name").map(String::as_str);
-            let version = sub.get_one::<String>("version").map(String::as_str);
-            commands::alias(language, name, version)
-        }
-        Some(("unalias", sub)) => {
-            let language = req_arg(sub, "language")?;
-            let name = req_arg(sub, "name")?;
-            commands::unalias(language, name)
         }
         Some(("cache", sub)) => match sub.subcommand() {
             Some(("dir", _)) => {

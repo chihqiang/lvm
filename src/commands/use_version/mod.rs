@@ -2,7 +2,6 @@ mod activate;
 
 pub(crate) use activate::use_shell;
 
-use lvm::core::alias;
 use lvm::core::config;
 use lvm::core::lvmrc;
 use lvm::language::{self, LanguageRegistry};
@@ -14,7 +13,6 @@ pub(crate) fn use_version(
     registry: &LanguageRegistry,
     language: &str,
     version: Option<&str>,
-    set_default: bool,
     skip_install: bool,
 ) -> Result<()> {
     let p = get_language(registry, language)?;
@@ -25,8 +23,6 @@ pub(crate) fn use_version(
             if let Some(v) = lvmrc::read_lvmrc_version(language)? {
                 v
             } else if let Some(v) = p.rc_version()? {
-                v
-            } else if let Some(v) = alias::get_default_version(language)? {
                 v
             } else {
                 let latest = p.latest_version()?;
@@ -46,7 +42,7 @@ pub(crate) fn use_version(
     }
 
     if let Some(resolved) = try_resolve_installed_local(p, &version)? {
-        p.use_version(&resolved, set_default)?;
+        p.use_version(&resolved)?;
         flush();
         return Ok(());
     }
@@ -63,7 +59,7 @@ pub(crate) fn use_version(
     ));
     let installed = p.install(Some(&version))?;
     flush();
-    p.use_version(&installed, set_default)?;
+    p.use_version(&installed)?;
     flush();
     Ok(())
 }

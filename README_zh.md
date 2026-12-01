@@ -224,21 +224,17 @@ lvm current rust
 
 | Command | Description |
 | ------- | ----------- |
-| `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--no-default`、`--offline`、`--reinstall-packages-from` |
+| `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--offline`、`--reinstall-packages-from` |
 | `lvm uninstall <language> <version>` | 卸载已安装版本 |
-| `lvm use [language] [version]` | 切换**全局**版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 默认别名 → 最新版查找。支持 `--save`、`--no-default`。使用 `--shell <bash\|zsh\|fish\|powershell>` 只输出 shell 激活代码而不改全局软链接，`--reset --shell <shell>` 清理项目级覆盖 |
-| `lvm list <language>` | 列出已安装版本（标记 current/default） |
+| `lvm use [language] [version]` | 切换**全局**版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 最新版查找。支持 `--save`。使用 `--shell <bash\|zsh\|fish\|powershell>` 只输出 shell 激活代码而不改全局软链接，`--reset --shell <shell>` 清理项目级覆盖 |
+| `lvm list <language>` | 列出已安装版本（标记 current） |
 | `lvm list-remote <language>` | 列出可安装版本，支持 `--lts` 过滤仅 LTS |
 | `lvm current [language]` | 显示当前使用版本，不指定 language 显示所有语言 |
-| `lvm alias <language>` | 列出该语言所有别名 |
-| `lvm alias <language> <name>` | 查看指定别名对应的版本 |
-| `lvm alias <language> <name> <version>` | 设置别名（version 支持精确/部分版本号、`system`、`lts/*` 名称） |
-| `lvm unalias <language> <name>` | 删除别名 |
 | `lvm which <language> [version]` | 显示指定版本二进制路径（默认当前） |
 | `lvm env` | 输出 shell 环境变量设置脚本（LVM_HOME、GOPATH、KOTLIN_HOME、FLUTTER_HOME、PUB_CACHE、PATH） |
 | `lvm env --shell <bash\|zsh\|fish>` | 输出对应 shell 的补全脚本 |
 | `lvm hook [--shell bash\|zsh\|fish\|powershell]` | 输出 shell 自动切换 hook（bash: `PROMPT_COMMAND`，zsh: `chpwd`，fish: `--on-variable PWD`，powershell: `prompt`） |
-| `lvm prune <language> [--keep N]` | 删除旧版本，保留最新的 N 个（跳过 current/default）。默认 keep=3 |
+| `lvm prune <language> [--keep N]` | 删除旧版本，保留最新的 N 个（跳过 current）。默认 keep=3 |
 | `lvm cache dir` | 显示下载缓存和版本列表缓存目录 |
 | `lvm cache clear` | 清空下载缓存 |
 | `lvm debug` | 显示调试信息（LVM_HOME、PATH、已注册语言、当前版本等） |
@@ -273,7 +269,7 @@ go=1.22.3
 
 执行 `lvm install`（不传参数）会一次安装 `.lvmrc` 中声明的所有版本，`system` 条目会被跳过。
 
-lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 `lvm hook --shell fish | source`）自动切换所有声明的版本。仅含 `.nvmrc` 的项目也同样支持自动切换。值可以是精确/部分版本，也可以是别名（`default` 或自定义别名）。
+lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 `lvm hook --shell fish | source`）自动切换所有声明的版本。仅含 `.nvmrc` 的项目也同样支持自动切换。值可以是精确/部分版本、`system` 或 `lts/*` 名称。
 
 #### `.nvmrc` 文件格式
 
@@ -292,7 +288,7 @@ lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 
 
 #### 全局版本与项目级版本
 
-- `lvm use node 26`（不带 `--shell`）是**全局**切换：更新 `current` 软链接和 `default` 别名。新开的 shell、未运行 hook 的工具都使用该版本。
+- `lvm use node 26`（不带 `--shell`）是**全局**切换：更新 `current` 软链接，它即新开 shell、未运行 hook 工具所使用的默认版本。
 - 项目自动切换（`.lvmrc`/`.nvmrc` + `lvm hook`）只在**当前 shell 内生效**：导出 `LVM_<LANG>_VERSION`（例如 `LVM_NODE_VERSION`）、语言对应的 HOME/GOPATH/PUB_CACHE 变量，并把该版本的 `bin` 目录前置到 `PATH`。它**不会**修改全局软链接，因此两个终端可以同时使用不同版本。
 - `lvm current`、`lvm which`、`lvm list` 会优先读取当前 shell 的 `LVM_<LANG>_VERSION`，其次才是全局软链接。
 - `lvm use --shell <shell>` 输出激活脚本（hook 内部使用）；`lvm use --reset --shell <shell>` 清理项目级覆盖并回退到全局版本。
@@ -304,16 +300,6 @@ lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 
 ```bash
 lvm install node 22 --save
 lvm use go 1.22 --save
-```
-
-### Aliases — 自定义版本名
-
-```bash
-lvm alias node default 22        # 设置默认版本
-lvm alias go stable 1.22.0       # 设置别名
-lvm alias node                   # 列出所有别名
-lvm alias node default           # 查看 default 别名
-lvm unalias node stable          # 删除别名
 ```
 
 ### `--reinstall-packages-from` — 迁移全局包（仅 Node.js）
@@ -478,11 +464,6 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 │       ├── cargo/
 │       │   └── bin/
 │       └── ...
-├── aliases/              # 别名配置
-│   ├── node/
-│   │   └── default -> 22
-│   └── go/
-│       └── stable -> 1.22.0
 ├── cache/                # 版本列表缓存
 ├── downloads/            # 下载缓存（安装包归档文件）
 └── default-packages      # Node.js 自动安装列表

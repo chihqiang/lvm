@@ -70,7 +70,7 @@ lvm list node
 
 # Switch version
 lvm use node 22
-lvm use node                  # Without version: .lvmrc → .nvmrc → default alias → latest
+lvm use node                  # Without version: .lvmrc → .nvmrc → latest
 
 # Switch and write .lvmrc (project-level lock)
 lvm use node 22 --save
@@ -224,21 +224,17 @@ lvm current rust
 
 | Command | Description |
 | --------- | ------------- |
-| `lvm install [language] [version]` | Install a version. Without arguments, installs all from `.lvmrc`; falls back to per-language RC files (`.nvmrc` for Node) if no `.lvmrc`. Supports `--lts`, `--save`, `--no-default`, `--offline`, `--reinstall-packages-from` |
+| `lvm install [language] [version]` | Install a version. Without arguments, installs all from `.lvmrc`; falls back to per-language RC files (`.nvmrc` for Node) if no `.lvmrc`. Supports `--lts`, `--save`, `--offline`, `--reinstall-packages-from` |
 | `lvm uninstall <language> <version>` | Uninstall a version |
-| `lvm use [language] [version]` | Switch the **global** version. Without version, resolves via `.lvmrc` → RC file (`.nvmrc` for Node) → default alias → latest. Supports `--save`, `--no-default`. Use `--shell <bash\|zsh\|fish\|powershell>` to print shell activation code instead of changing global symlinks, and `--reset --shell <shell>` to clear project overrides |
-| `lvm list <language>` | List installed versions (marks current/default) |
+| `lvm use [language] [version]` | Switch the **global** version. Without version, resolves via `.lvmrc` → RC file (`.nvmrc` for Node) → latest. Supports `--save`. Use `--shell <bash\|zsh\|fish\|powershell>` to print shell activation code instead of changing global symlinks, and `--reset --shell <shell>` to clear project overrides |
+| `lvm list <language>` | List installed versions (marks the current one) |
 | `lvm list-remote <language>` | List installable versions. Supports `--lts` to filter LTS only |
 | `lvm current [language]` | Show the active version. Without language, shows all languages |
-| `lvm alias <language>` | List all aliases for a language |
-| `lvm alias <language> <name>` | Show the version for a specific alias |
-| `lvm alias <language> <name> <version>` | Set an alias (version supports exact or partial semver, `system`, and `lts/*` names) |
-| `lvm unalias <language> <name>` | Delete an alias |
 | `lvm which <language> [version]` | Show the binary path for a version (defaults to current) |
 | `lvm env` | Output shell environment variable setup script (LVM_HOME, GOPATH, KOTLIN_HOME, FLUTTER_HOME, PUB_CACHE, PATH) |
 | `lvm env --shell <bash\|zsh\|fish>` | Output shell completion script |
 | `lvm hook [--shell bash\|zsh\|fish\|powershell]` | Output shell auto-switch hook (bash: `PROMPT_COMMAND`, zsh: `chpwd`, fish: `--on-variable PWD`, powershell: `prompt`) |
-| `lvm prune <language> [--keep N]` | Remove all but N newest versions (skips current/default). Default keep=3 |
+| `lvm prune <language> [--keep N]` | Remove all but N newest versions (skips the current one). Default keep=3 |
 | `lvm cache dir` | Show the download and cache directories |
 | `lvm cache clear` | Clear the download cache |
 | `lvm debug` | Show debug info (LVM_HOME, PATH, registered languages, current versions, etc.) |
@@ -273,7 +269,7 @@ Supports `#` comments and blank lines. Multiple languages can be specified in th
 
 Run `lvm install` without arguments to install all versions declared in `.lvmrc` at once. Entries pinned to `system` are skipped.
 
-lvm automatically switches all declared versions when entering the directory (requires `eval "$(lvm hook)"` in your shell config; fish: `lvm hook --shell fish | source`). `.nvmrc`-only projects are also supported for automatic switching. Values may be exact or partial versions and alias names (`default` or a user-defined alias).
+lvm automatically switches all declared versions when entering the directory (requires `eval "$(lvm hook)"` in your shell config; fish: `lvm hook --shell fish | source`). `.nvmrc`-only projects are also supported for automatic switching. Values may be exact or partial versions, `system`, or `lts/*` names.
 
 #### `.nvmrc` file format
 
@@ -292,7 +288,7 @@ If `.lvmrc` and `.nvmrc` both exist, `.lvmrc` takes priority — `.nvmrc` is onl
 
 #### Global vs project-level versions
 
-- `lvm use node 26` (without `--shell`) performs a **global** switch: it updates the `current` symlink and the `default` alias. New shells and tools that do not run the hook use this version.
+- `lvm use node 26` (without `--shell`) performs a **global** switch: it updates the `current` symlink, which acts as the default version for new shells and tools that do not run the hook.
 - Project auto-switching (`.lvmrc`/`.nvmrc` + `lvm hook`) is **shell-local**. It exports `LVM_<LANG>_VERSION` (for example `LVM_NODE_VERSION`), the language's home variables (`JAVA_HOME`, `GOPATH`, `FLUTTER_HOME`, ...), and prepends that version's `bin` directory to `PATH`. It does **not** modify global symlinks, so two terminals can use two different versions at the same time.
 - `lvm current`, `lvm which`, and `lvm list` prefer the current shell's `LVM_<LANG>_VERSION` over the global symlink.
 - `lvm use --shell <shell>` prints the activation script (used internally by the hook). `lvm use --reset --shell <shell>` clears project overrides and falls back to the global versions.
@@ -304,16 +300,6 @@ Use `--save` / `-w` to automatically write `.lvmrc` after install or switch:
 ```bash
 lvm install node 22 --save
 lvm use go 1.22 --save
-```
-
-### Aliases — Custom version names
-
-```bash
-lvm alias node default 22        # Set the default version
-lvm alias go stable 1.22.0       # Set an alias
-lvm alias node                   # List all aliases
-lvm alias node default           # View the default alias
-lvm unalias node stable          # Delete an alias
 ```
 
 ### `--reinstall-packages-from` — Migrate global packages (Node.js only)
@@ -477,11 +463,6 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc auto-switch hook
 │       ├── cargo/
 │       │   └── bin/
 │       └── ...
-├── aliases/              # Alias configuration
-│   ├── node/
-│   │   └── default -> 22
-│   └── go/
-│       └── stable -> 1.22.0
 ├── cache/                # Version list cache
 ├── downloads/            # Download cache (installation archives)
 └── default-packages      # Node.js auto-install list

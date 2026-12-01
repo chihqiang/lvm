@@ -36,12 +36,6 @@ pub(crate) fn install_subcommand() -> Command {
                 .value_name("VERSION"),
         )
         .arg(
-            Arg::new("no-default")
-                .long("no-default")
-                .help("Do not set as default after install")
-                .action(clap::ArgAction::SetTrue),
-        )
-        .arg(
             Arg::new("offline")
                 .long("offline")
                 .help("Install from cache only (no network)")
@@ -54,12 +48,6 @@ fn use_subcommand() -> Command {
         .about("Switch the global version, or print project shell activation")
         .arg(language_arg(false))
         .arg(version_arg(false, "Version to use"))
-        .arg(
-            Arg::new("no-default")
-                .long("no-default")
-                .help("Do not set as default")
-                .action(clap::ArgAction::SetTrue),
-        )
         .arg(
             Arg::new("skip-install")
                 .long("skip-install")
@@ -120,21 +108,6 @@ fn which_subcommand() -> Command {
             false,
             "Version to show path for (default: current)",
         ))
-}
-
-fn alias_subcommand() -> Command {
-    Command::new("alias")
-        .about("Manage version aliases")
-        .arg(language_arg(true))
-        .arg(Arg::new("name").help("Alias name").required(false))
-        .arg(version_arg(false, "Version to alias to"))
-}
-
-fn unalias_subcommand() -> Command {
-    Command::new("unalias")
-        .about("Remove a version alias")
-        .arg(language_arg(true))
-        .arg(Arg::new("name").help("Alias name").required(true))
 }
 
 fn cache_subcommand() -> Command {
@@ -203,8 +176,6 @@ pub(crate) fn build_cli() -> Command {
         .subcommand(list_remote_subcommand())
         .subcommand(current_subcommand())
         .subcommand(which_subcommand())
-        .subcommand(alias_subcommand())
-        .subcommand(unalias_subcommand())
         .subcommand(cache_subcommand())
         .subcommand(uninstall_subcommand())
         .subcommand(prune_subcommand())

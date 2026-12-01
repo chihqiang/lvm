@@ -13,11 +13,6 @@ fn test_current_dir_name() {
 }
 
 #[test]
-fn test_aliases_dir_name() {
-    assert_eq!(lvm::core::config::ALIASES_DIR, "aliases");
-}
-
-#[test]
 fn test_system_version_keyword() {
     assert_eq!(lvm::core::config::SYSTEM_VERSION_KEYWORD, "system");
 }
@@ -92,61 +87,6 @@ fn test_parse_lvmrc_empty_value() {
     fs::write(&path, "node=\n").unwrap();
     let result = lvm::core::lvmrc::parse_lvmrc(&path);
     assert!(result.is_err());
-}
-
-/// set_alias / get_alias / list_alias_names / remove_alias integration tests
-#[test]
-#[serial]
-fn test_alias_crud() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path().join(".lvm");
-    fs::create_dir_all(&home).unwrap();
-    unsafe { std::env::set_var("HOME", dir.path().as_os_str().to_str().unwrap()) };
-
-    // set
-    lvm::core::alias::set_alias("node", "stable", "22.0.0").unwrap();
-    lvm::core::alias::set_alias("node", "default", "22").unwrap();
-
-    // get
-    assert_eq!(
-        lvm::core::alias::get_alias("node", "stable").unwrap(),
-        Some("22.0.0".to_string())
-    );
-    assert_eq!(
-        lvm::core::alias::get_alias("node", "nonexistent").unwrap(),
-        None
-    );
-
-    // list
-    let names = lvm::core::alias::list_alias_names("node").unwrap();
-    assert!(names.contains(&"default".to_string()));
-    assert!(names.contains(&"stable".to_string()));
-
-    // remove
-    lvm::core::alias::remove_alias("node", "stable").unwrap();
-    assert_eq!(lvm::core::alias::get_alias("node", "stable").unwrap(), None);
-}
-
-/// set_default_version / get_default_version tests
-#[test]
-#[serial]
-fn test_default_version() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path().join(".lvm");
-    fs::create_dir_all(&home).unwrap();
-    unsafe { std::env::set_var("HOME", dir.path().as_os_str().to_str().unwrap()) };
-
-    lvm::core::alias::set_default_version("go", "1.22.0").unwrap();
-    assert_eq!(
-        lvm::core::alias::get_default_version("go").unwrap(),
-        Some("1.22.0".to_string())
-    );
-
-    // no default yet
-    assert_eq!(
-        lvm::core::alias::get_default_version("python").unwrap(),
-        None
-    );
 }
 
 /// write_lvmrc / read_lvmrc_version tests

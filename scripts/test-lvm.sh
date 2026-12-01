@@ -3,7 +3,7 @@
 #  lvm 容器内功能测试脚本
 #  用法(镜像内):  lvm-test
 #  覆盖: 版本 / 预装 / env / hook 自动切换 / LTS 缓存 /
-#        校验和 / alias / uninstall(部分版本解析) / 链接清理
+#        校验和 / uninstall(部分版本解析) / 链接清理
 # ─────────────────────────────────────────────────────────────
 set -u
 
@@ -88,17 +88,7 @@ node --version 2>&1 | grep -q '^v18' && pass "切换后 node: $(node --version)"
 lvm use node 20.20.2 >/dev/null 2>&1
 node --version 2>&1 | grep -q '^v20' && pass "已切回 node: $(node --version)" || fail "切回失败"
 
-section "8. alias 管理"
-lvm alias node testalias 20.20.2 >/dev/null 2>&1
-lvm alias node testalias 2>&1 | grep -q '20.20.2' && pass "创建 alias testalias→20.20.2" || fail "创建 alias 失败"
-lvm unalias node testalias >/dev/null 2>&1
-if lvm alias node testalias 2>&1 | grep -q '20.20.2'; then
-  fail "删除 alias 失败"
-else
-  pass "删除 alias 成功"
-fi
-
-section "9. uninstall node 18 (部分版本解析 + 当前版本链接清理)"
+section "8. uninstall node 18 (部分版本解析 + 当前版本链接清理)"
 # 18 非当前版本 → 只删目录
 lvm uninstall node 18 >/dev/null 2>&1
 if lvm list node 2>&1 | grep -qE '\bv18\.'; then
@@ -118,7 +108,7 @@ fi
 lvm use node 20.20.2 >/dev/null 2>&1
 node --version 2>&1 | grep -q '^v20' && pass "已恢复 node: $(node --version)" || fail "恢复 node 失败"
 
-section "10. debug"
+section "9. debug"
 lvm debug 2>&1 | grep -q "lvm v" && pass "lvm debug 输出正常" || fail "lvm debug 异常"
 
 echo

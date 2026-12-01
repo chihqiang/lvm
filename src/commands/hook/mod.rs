@@ -20,7 +20,7 @@ const POSIX_AUTO: &str = r#"__lvm_auto() {
     while [ -n "$dir" ]; do
         if [ -f "$dir/__LVMRC__" ] || [ -f "$dir/__NVM__" ]; then
             prev="${LVM_ACTIVE_MESSAGE-}"
-            if out="$(__BIN__ use --no-default --skip-install --shell "$__lvm_shell" 2>/dev/null)" && [ -n "$out" ]; then
+            if out="$(__BIN__ use --skip-install --shell "$__lvm_shell" 2>/dev/null)" && [ -n "$out" ]; then
                 eval "$out"
                 if [ -n "${LVM_ACTIVE_MESSAGE-}" ] && [ "${LVM_ACTIVE_MESSAGE-}" != "$prev" ]; then
                     printf 'lvm: %s\n' "$LVM_ACTIVE_MESSAGE" >&2
@@ -52,7 +52,7 @@ const FISH_AUTO: &str = r#"function __lvm_auto --on-variable PWD --description "
     while test -n "$dir"
         if test -f "$dir/__LVMRC__"; or test -f "$dir/__NVM__"
             set -l prev "$LVM_ACTIVE_MESSAGE"
-            set -l out (__BIN__ use --no-default --skip-install --shell fish 2>/dev/null | string collect)
+            set -l out (__BIN__ use --skip-install --shell fish 2>/dev/null | string collect)
             if test (count $out) -gt 0; and test -n "$out"
                 eval $out
                 if set -q LVM_ACTIVE_MESSAGE; and test -n "$LVM_ACTIVE_MESSAGE"
@@ -95,7 +95,7 @@ function global:prompt {
         if ((Test-Path (Join-Path $dir '__LVMRC__')) -or (Test-Path (Join-Path $dir '__NVM__'))) {
             $found = $dir
             $prev = $env:LVM_ACTIVE_MESSAGE
-            $out = & __BIN__ use --no-default --skip-install --shell powershell 2>$null
+            $out = & __BIN__ use --skip-install --shell powershell 2>$null
             if ($LASTEXITCODE -eq 0) {
                 if ($out) { Invoke-Expression ($out -join "`n") }
                 if ($env:LVM_ACTIVE_MESSAGE -and $env:LVM_ACTIVE_MESSAGE -ne $prev) {
