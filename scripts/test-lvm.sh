@@ -41,8 +41,8 @@ echo "$PATH" | grep -q '/root/.lvm/current/go/bin' && pass "PATH 包含 go bin" 
 
 section "4. which / list"
 lvm which node 2>&1 | grep -q '/node/v20.*/bin/node' && pass "which node → $(lvm which node)" || fail "which node 异常"
-lvm list node 2>&1 | grep -q 'current, default' && pass "list node 标注 current, default" || fail "list node 缺少标记"
-lvm list go 2>&1 | grep -q 'current, default' && pass "list go 标注 current, default" || fail "list go 缺少标记"
+lvm list node 2>&1 | grep -q '(current)' && pass "list node 标注 current" || fail "list node 缺少标记"
+lvm list go 2>&1 | grep -q '(current)' && pass "list go 标注 current" || fail "list go 缺少标记"
 
 section "5. hook 自动切换 (未安装→跳过 / 已安装→切换 / 离开→恢复 / .nvmrc LTS)"
 echo "node=22" > /tmp/lvmtest/a/.lvmrc           # 未安装 → 应跳过不下载

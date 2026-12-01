@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,3 +47,19 @@ jobs:
 
       - name: Test
         run: cargo test --all-targets
+
+  e2e:
+    name: e2e (container)
+    # Real installs, downloads and shell-hook behaviour inside a Linux
+    # container. Too slow and network-dependent for every PR, so it only runs
+    # on pushes to main and on demand.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image and run the integration script
+        run: ./scripts/run-tests.sh --build

@@ -276,7 +276,7 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::Shell;
+    use super::*;
 
     #[test]
     fn posix_quotes_single_quotes() {
@@ -301,5 +301,127 @@ mod tests {
         assert_eq!(Shell::Bash.unset("X"), "unset X");
         assert_eq!(Shell::Fish.unset("X"), "set -e X");
         assert!(Shell::PowerShell.unset("X").contains("Remove-Item Env:X"));
+    }
+
+    fn names(list: &[&'static str]) -> BTreeSet<&'static str> {
+        list.iter().copied().collect()
+    }
+
+    #[test]
+    fn parse_accepts_known_shells_and_rejects_others() {
+        assert_eq!(Shell::parse("bash").unwrap(), Shell::Bash);
+        assert_eq!(Shell::parse("zsh").unwrap(), Shell::Zsh);
+        assert_eq!(Shell::parse("fish").unwrap(), Shell::Fish);
+        assert_eq!(Shell::parse("pwsh").unwrap(), Shell::PowerShell);
+        assert!(
+            Shell::parse("tcsh")
+                .unwrap_err()
+                .to_string()
+                .contains("Unsupported shell")
+        );
+    }
+
+    #[test]
+    fn base_init_is_empty_without_managed_vars() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
+            assert!(shell.base_init(&BTreeSet::new()).is_empty());
+        }
+    }
+
+    #[test]
+    fn base_init_snapshots_each_variable() {
+        let vars = names(&["JAVA_HOME", "GOPATH"]);
+
+        let bash = Shell::Bash.base_init(&vars).join("\n");
+        assert!(bash.contains("LVM_BASE_INIT"), "{bash}");
+        assert!(
+            bash.contains("export LVM_BASE_JAVA_HOME=\"$JAVA_HOME\""),
+            "{bash}"
+        );
+        assert!(bash.contains("LVM_BASE_GOPATH_SET=1"), "{bash}");
+
+        let fish = Shell::Fish.base_init(&vars).join("\n");
+        assert!(fish.contains("if not set -q LVM_BASE_INIT"), "{fish}");
+        assert!(
+            fish.contains("set -gx LVM_BASE_JAVA_HOME \"$JAVA_HOME\""),
+            "{fish}"
+        );
+
+        let ps = Shell::PowerShell.base_init(&vars).join("\n");
+        assert!(ps.contains("$env:LVM_BASE_GOPATH = $env:GOPATH"), "{ps}");
+    }
+
+    #[test]
+    fn restore_var_uses_shell_syntax() {
+        let bash = Shell::Bash.restore_var("JAVA_HOME").join("\n");
+        assert!(
+            bash.contains("export JAVA_HOME=\"$LVM_BASE_JAVA_HOME\""),
+            "{bash}"
+        );
+
+        let fish = Shell::Fish.restore_var("JAVA_HOME").join("\n");
+        assert!(fish.contains("set -e JAVA_HOME"), "{fish}");
+
+        let ps = Shell::PowerShell.restore_var("JAVA_HOME").join("\n");
+        assert!(ps.contains("Remove-Item Env:JAVA_HOME"), "{ps}");
+    }
+
+    #[test]
+    fn strip_old_path_prefix_covers_both_posix_dialects() {
+        for shell in [Shell::Bash, Shell::Zsh] {
+            let out = shell.strip_old_path_prefix().join("\n");
+            assert!(out.contains("LVM_PATH_PREFIX"), "{out}");
+            // zsh needs explicit splitting, bash needs IFS
+            assert!(out.contains("${(@s.:.)PATH}"), "zsh branch missing: {out}");
+            assert!(out.contains("local IFS=:"), "bash branch missing: {out}");
+        }
+
+        let fish = Shell::Fish.strip_old_path_prefix().join("\n");
+        assert!(fish.contains("string split ':'"), "{fish}");
+        assert!(fish.contains("not contains --"), "{fish}");
+
+        let ps = Shell::PowerShell.strip_old_path_prefix().join("\n");
+        assert!(ps.contains("-notin"), "{ps}");
+    }
+
+    #[test]
+    fn strip_paths_quotes_every_entry() {
+        assert!(Shell::Bash.strip_paths(&[]).is_empty());
+
+        let paths = vec![PathBuf::from("/a b/bin"), PathBuf::from("/c/bin")];
+
+        let bash = Shell::Bash.strip_paths(&paths).join("\n");
+        assert!(bash.contains("'/a b/bin'|'/c/bin'"), "{bash}");
+
+        let fish = Shell::Fish.strip_paths(&paths).join("\n");
+        assert!(
+            fish.contains("not contains -- $__lvm_p '/a b/bin' '/c/bin'"),
+            "{fish}"
+        );
+
+        let ps = Shell::PowerShell.strip_paths(&paths).join("\n");
+        assert!(ps.contains("'/a b/bin','/c/bin'"), "{ps}");
+    }
+
+    #[test]
+    fn set_path_prefix_tracks_prefix_and_avoids_empty_entries() {
+        let dirs = vec![PathBuf::from("/a/bin")];
+
+        let bash = Shell::Bash.set_path_prefix(&dirs).join("\n");
+        assert!(bash.contains("export LVM_PATH_PREFIX='/a/bin:'"), "{bash}");
+        assert!(bash.contains("if [ -n \"${PATH-}\" ]"), "{bash}");
+        assert!(bash.contains("else export PATH='/a/bin'; fi"), "{bash}");
+
+        let fish = Shell::Fish.set_path_prefix(&dirs).join("\n");
+        assert!(fish.contains("set -gx PATH '/a/bin' $PATH"), "{fish}");
+
+        let ps = Shell::PowerShell.set_path_prefix(&dirs).join("\n");
+        // Windows uses ';' as the PATH separator
+        assert!(ps.contains("'/a/bin;'"), "{ps}");
+        assert!(ps.contains("if ($env:PATH)"), "{ps}");
+
+        let empty = Shell::Bash.set_path_prefix(&[]).join("\n");
+        assert!(empty.contains("export LVM_PATH_PREFIX=''"), "{empty}");
+        assert!(!empty.contains("export PATH"), "{empty}");
     }
 }

@@ -554,3 +554,352 @@ fn use_shell_exports_active_message() {
         stdout(&output)
     );
 }
+
+// ─── 命令级覆盖 ───
+
+fn set_current(temp: &TempDir, language: &str, version_dir: &str) {
+    let current = lvm_home(temp).join("current");
+    fs::create_dir_all(&current).unwrap();
+    let link = current.join(language);
+    if link.symlink_metadata().is_ok() {
+        fs::remove_file(&link).unwrap();
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(lvm_home(temp).join(language).join(version_dir), link).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn list_marks_current_and_reports_empty() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let empty = run(&temp, &cwd, &["list", "node"]);
+    assert!(empty.status.success());
+    assert!(
+        stdout(&empty).contains("No versions installed"),
+        "{}",
+        stdout(&empty)
+    );
+
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    write_fake_version(&temp, "node", "v22.0.0", "node");
+    set_current(&temp, "node", "v20.0.0");
+
+    let output = run(&temp, &cwd, &["list", "node"]);
+    let out = stdout(&output);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines, vec!["v20.0.0 (current)", "v22.0.0"], "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn which_resolves_current_and_partial_versions() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    write_fake_version(&temp, "node", "v20.14.0", "node");
+    set_current(&temp, "node", "v20.14.0");
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let current = stdout(&run(&temp, &cwd, &["which", "node"]));
+    assert!(current.contains("v20.14.0"), "{current}");
+
+    let partial = stdout(&run(&temp, &cwd, &["which", "node", "20"]));
+    assert!(partial.contains("v20.14.0"), "{partial}");
+
+    let missing = run(&temp, &cwd, &["which", "node", "99.0.0"]);
+    assert!(!missing.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("99.0.0 is not installed"),
+        "{}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_resolves_partial_version() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    write_fake_version(&temp, "node", "v20.14.0", "node");
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = run(&temp, &cwd, &["uninstall", "node", "20"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!lvm_home(&temp).join("node/v20.14.0").exists());
+    assert!(lvm_home(&temp).join("node/v20.0.0").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_warns_when_version_is_active_in_the_shell() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    write_fake_version(&temp, "node", "v22.0.0", "node");
+    set_current(&temp, "node", "v22.0.0");
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = command(&temp, &cwd)
+        .env("LVM_NODE_VERSION", "20.0.0")
+        .args(["uninstall", "node", "20.0.0"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("active in this shell"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // the global version must stay untouched
+    assert!(lvm_home(&temp).join("node/v22.0.0").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn prune_keeps_newest_and_protects_current() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v18.0.0", "node");
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    write_fake_version(&temp, "node", "v22.0.0", "node");
+    set_current(&temp, "node", "v18.0.0");
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = run(&temp, &cwd, &["prune", "node", "--keep", "1"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    // v22 is newest (kept), v18 is current (protected), v20 is removed
+    assert!(lvm_home(&temp).join("node/v22.0.0").exists());
+    assert!(lvm_home(&temp).join("node/v18.0.0").exists());
+    assert!(!lvm_home(&temp).join("node/v20.0.0").exists());
+}
+
+#[test]
+fn cache_dir_prints_paths_and_clear_removes_downloads() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let dir = run(&temp, &cwd, &["cache", "dir"]);
+    assert!(dir.status.success());
+    let out = stdout(&dir);
+    assert!(out.contains("Downloads:"), "{out}");
+    assert!(out.contains("Cache:"), "{out}");
+
+    let downloads = lvm_home(&temp).join("downloads");
+    fs::create_dir_all(&downloads).unwrap();
+    fs::write(downloads.join("node.tar.gz"), b"x").unwrap();
+
+    let clear = run(&temp, &cwd, &["cache", "clear"]);
+    assert!(clear.status.success());
+    assert!(stdout(&clear).contains("Cache cleared"));
+    assert!(!downloads.join("node.tar.gz").exists());
+}
+
+#[test]
+fn debug_prints_environment_and_registry() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = run(&temp, &cwd, &["debug"]);
+    assert!(output.status.success());
+    let out = stdout(&output);
+    assert!(out.contains("LVM_HOME:"), "{out}");
+    assert!(out.contains("Registered languages:"), "{out}");
+    assert!(out.contains("node:"), "{out}");
+}
+
+#[test]
+fn unknown_language_reports_available_names() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = run(&temp, &cwd, &["list", "rust2"]);
+    assert!(!output.status.success());
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(err.contains("Unknown language 'rust2'"), "{err}");
+    assert!(err.contains("node"), "{err}");
+}
+
+#[test]
+fn reset_requires_shell_and_rejects_arguments() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let no_shell = run(&temp, &cwd, &["use", "--reset"]);
+    assert!(!no_shell.status.success());
+    assert!(
+        String::from_utf8_lossy(&no_shell.stderr).contains("--reset requires --shell"),
+        "{}",
+        String::from_utf8_lossy(&no_shell.stderr)
+    );
+
+    let with_lang = run(&temp, &cwd, &["use", "node", "--reset", "--shell", "bash"]);
+    assert!(!with_lang.status.success());
+    assert!(
+        String::from_utf8_lossy(&with_lang.stderr).contains("--reset cannot be combined"),
+        "{}",
+        String::from_utf8_lossy(&with_lang.stderr)
+    );
+}
+
+#[test]
+fn use_skip_install_does_not_fail_or_activate() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+    fs::write(cwd.join(".lvmrc"), "node=99.0.0\n").unwrap();
+
+    let output = run(&temp, &cwd, &["use", "--skip-install"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        stdout(&output).contains("not installed (skipped"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn install_rejects_system_version() {
+    let temp = TempDir::new().unwrap();
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = run(&temp, &cwd, &["install", "node", "system"]);
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Use 'lvm use system'"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn global_use_switches_current_symlink() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    write_fake_version(&temp, "node", "v22.0.0", "node");
+    let cwd = temp.path().join("work");
+    fs::create_dir_all(&cwd).unwrap();
+
+    let output = run(&temp, &cwd, &["use", "node", "20.0.0"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let link = lvm_home(&temp).join("current/node");
+    let target = fs::read_link(&link).unwrap();
+    assert!(target.ends_with("node/v20.0.0"), "{}", target.display());
+    assert!(lvm_home(&temp).join("bin/node").symlink_metadata().is_ok());
+
+    let reused = run(&temp, &cwd, &["use", "node", "22.0.0"]);
+    assert!(
+        reused.status.success(),
+        "{}",
+        String::from_utf8_lossy(&reused.stderr)
+    );
+    let target = fs::read_link(&link).unwrap();
+    assert!(target.ends_with("node/v22.0.0"), "{}", target.display());
+}
+
+/// Parse (do not execute) a generated script with the target shell.
+/// Skips silently when the shell is not installed on this machine.
+fn check_script_parses(shell: &str, label: &str, script: &str) {
+    let temp = TempDir::new().unwrap();
+    let filename = if shell == "powershell" {
+        "script.ps1"
+    } else {
+        "script"
+    };
+    let path = temp.path().join(filename);
+    fs::write(&path, script).unwrap();
+
+    let output = if shell == "powershell" {
+        // PowerShell has no parse-only flag; use the language parser instead.
+        let quoted = path.display().to_string().replace('\'', "''");
+        let cmd = format!(
+            "$e = $null; [System.Management.Automation.Language.Parser]::ParseFile('{quoted}', [ref]$null, [ref]$e) | Out-Null; if ($e.Count -gt 0) {{ $e | Out-String | Write-Error; exit 1 }}"
+        );
+        let mut result = None;
+        for exe in ["pwsh", "powershell"] {
+            if let Ok(o) = Command::new(exe)
+                .args(["-NoProfile", "-NonInteractive", "-Command", &cmd])
+                .output()
+            {
+                result = Some(o);
+                break;
+            }
+        }
+        match result {
+            Some(o) => o,
+            None => return,
+        }
+    } else {
+        match Command::new(shell).arg("-n").arg(&path).output() {
+            Ok(o) => o,
+            Err(_) => return,
+        }
+    };
+
+    assert!(
+        output.status.success(),
+        "{label} does not parse in {shell}:\n{}\n--- script ---\n{script}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn generated_scripts_parse_in_their_shell() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=20.0.0\n").unwrap();
+
+    for shell in ["bash", "zsh", "fish", "powershell"] {
+        let hook = run(&temp, &project, &["hook", "--shell", shell]);
+        assert!(hook.status.success(), "{shell} hook failed");
+        check_script_parses(shell, "hook", &stdout(&hook));
+
+        let activation = run(&temp, &project, &["use", "--shell", shell]);
+        assert!(activation.status.success(), "{shell} activation failed");
+        check_script_parses(shell, "activation", &stdout(&activation));
+
+        let reset = run(&temp, &project, &["use", "--reset", "--shell", shell]);
+        assert!(reset.status.success(), "{shell} reset failed");
+        check_script_parses(shell, "reset", &stdout(&reset));
+    }
+
+    // The auto-detecting hook and `lvm env` emit POSIX shell code.
+    for shell in ["bash", "zsh"] {
+        check_script_parses(
+            shell,
+            "auto hook",
+            &stdout(&run(&temp, &project, &["hook"])),
+        );
+        check_script_parses(shell, "env", &stdout(&run(&temp, &project, &["env"])));
+    }
+}
