@@ -232,7 +232,7 @@ lvm current rust
 | `lvm current [language]` | Show the active version. Without language, shows all languages |
 | `lvm alias <language>` | List all aliases for a language |
 | `lvm alias <language> <name>` | Show the version for a specific alias |
-| `lvm alias <language> <name> <version>` | Set an alias (version supports semver, `system`, `lts/*`, semver ranges) |
+| `lvm alias <language> <name> <version>` | Set an alias (version supports exact or partial semver, `system`, and `lts/*` names) |
 | `lvm unalias <language> <name>` | Delete an alias |
 | `lvm which <language> [version]` | Show the binary path for a version (defaults to current) |
 | `lvm env` | Output shell environment variable setup script (LVM_HOME, GOPATH, KOTLIN_HOME, FLUTTER_HOME, PUB_CACHE, PATH) |

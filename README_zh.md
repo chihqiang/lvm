@@ -232,7 +232,7 @@ lvm current rust
 | `lvm current [language]` | 显示当前使用版本，不指定 language 显示所有语言 |
 | `lvm alias <language>` | 列出该语言所有别名 |
 | `lvm alias <language> <name>` | 查看指定别名对应的版本 |
-| `lvm alias <language> <name> <version>` | 设置别名（version 支持 semver、`system`、`lts/*`、semver 范围） |
+| `lvm alias <language> <name> <version>` | 设置别名（version 支持精确/部分版本号、`system`、`lts/*` 名称） |
 | `lvm unalias <language> <name>` | 删除别名 |
 | `lvm which <language> [version]` | 显示指定版本二进制路径（默认当前） |
 | `lvm env` | 输出 shell 环境变量设置脚本（LVM_HOME、GOPATH、KOTLIN_HOME、FLUTTER_HOME、PUB_CACHE、PATH） |
