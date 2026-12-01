@@ -64,6 +64,7 @@ pub(crate) fn env(registry: &LanguageRegistry) {
             .collect::<Vec<_>>()
             .join(";");
         println!("set \"LVM_HOME={}\"", lvm_home_path.display());
+        println!("set \"LVM_INIT=1\"");
         for (key, val) in extra_vars {
             println!("set \"{key}={}\"", val.display());
         }
@@ -77,14 +78,15 @@ pub(crate) fn env(registry: &LanguageRegistry) {
         "export LVM_HOME={}",
         shell.quote(&lvm_home_path.to_string_lossy())
     ));
+    lines.push(shell.set("LVM_INIT", "1"));
     for (key, val) in extra_vars {
         lines.push(shell.set(key, &val.to_string_lossy()));
     }
-    // Replace entries from a previous evaluation so re-sourcing the shell
-    // config cannot grow PATH with duplicates.
-    lines.extend(shell.strip_old_path_prefix());
-    lines.extend(shell.strip_paths(&entries));
-    lines.extend(shell.set_path_prefix(&entries));
+    // Reclaim everything lvm put on PATH before re-emitting it, so
+    // re-sourcing the shell config cannot grow PATH with stale or duplicate
+    // entries, whatever version they came from.
+    lines.extend(shell.strip_managed_paths(&lvm_home_path));
+    lines.extend(shell.prepend_paths(&entries));
     for line in lines {
         println!("{line}");
     }

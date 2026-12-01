@@ -38,7 +38,7 @@ const POSIX_AUTO: &str = r#"__lvm_auto() {
             eval "$out"
             unset LVM_ACTIVE_DIR
         fi
-    elif [ -z "${LVM_PATH_PREFIX-}" ]; then
+    elif [ -z "${LVM_INIT-}" ]; then
         # First run without `lvm env`: initialise the global PATH/vars.
         if out="$(__BIN__ use --reset --shell "$__lvm_shell" 2>/dev/null)"; then
             eval "$out"
@@ -76,7 +76,7 @@ const FISH_AUTO: &str = r#"function __lvm_auto --on-variable PWD --description "
             eval $out
             set -e LVM_ACTIVE_DIR
         end
-    else if not set -q LVM_PATH_PREFIX
+    else if not set -q LVM_INIT
         # First run without `lvm env`: initialise the global PATH/vars.
         set -l out (__BIN__ use --reset --shell fish 2>/dev/null | string collect)
         if test (count $out) -gt 0; and test -n "$out"
@@ -114,7 +114,7 @@ function global:prompt {
             Remove-Item Env:LVM_ACTIVE_DIR -ErrorAction SilentlyContinue
         }
     }
-    elseif (-not $found -and -not $env:LVM_PATH_PREFIX) {
+    elseif (-not $found -and -not $env:LVM_INIT) {
         # First run without `lvm env`: initialise the global PATH/vars.
         $out = & __BIN__ use --reset --shell powershell 2>$null
         if ($LASTEXITCODE -eq 0) {

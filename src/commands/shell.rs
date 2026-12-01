@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 
@@ -111,164 +111,99 @@ impl Shell {
         }
     }
 
-    /// Remove the previously injected PATH entries. Entries are matched
-    /// individually so start-up scripts that prepend their own directories
-    /// cannot leave stale LVM entries behind.
-    pub(crate) fn strip_old_path_prefix(self) -> Vec<String> {
+    /// Reclaim every PATH entry located inside the LVM home directory.
+    ///
+    /// lvm owns that subtree, so entries can be recognised by *location*
+    /// instead of by "the exact string we prepended last time". Stale entries
+    /// from earlier activations, from older layouts, or from a hand-edited
+    /// profile are all reclaimed in one pass, and an unrelated entry such as
+    /// `/bin` can never be mistaken for one of ours.
+    pub(crate) fn strip_managed_paths(self, home: &Path) -> Vec<String> {
+        let home = self.quote(&home.to_string_lossy());
         match self {
             Self::Bash | Self::Zsh => vec![
-                "if [ -n \"${LVM_PATH_PREFIX-}\" ]; then".to_string(),
-                "__lvm_strip_old() {".to_string(),
-                "local p out=".to_string(),
+                "__lvm_strip() {".to_string(),
+                format!("local p out= home={home}"),
                 "if [ -n \"${ZSH_VERSION-}\" ]; then".to_string(),
                 "for p in \"${(@s.:.)PATH}\"; do".to_string(),
-                "case \"$LVM_PATH_PREFIX\" in *\"$p:\"*) ;; *) out=\"${out:+$out:}$p\" ;; esac".to_string(),
+                "case \"$p\" in \"$home\"|\"$home\"/*) ;; *) out=\"${out:+$out:}$p\" ;; esac".to_string(),
                 "done".to_string(),
                 "else".to_string(),
                 "local IFS=:".to_string(),
                 "for p in $PATH; do".to_string(),
-                "case \"$LVM_PATH_PREFIX\" in *\"$p:\"*) ;; *) out=\"${out:+$out:}$p\" ;; esac".to_string(),
+                "case \"$p\" in \"$home\"|\"$home\"/*) ;; *) out=\"${out:+$out:}$p\" ;; esac".to_string(),
                 "done".to_string(),
                 "fi".to_string(),
                 "PATH=\"$out\"".to_string(),
                 "}".to_string(),
-                "__lvm_strip_old".to_string(),
-                "unset -f __lvm_strip_old".to_string(),
-                "fi".to_string(),
+                "__lvm_strip".to_string(),
+                "unset -f __lvm_strip".to_string(),
             ],
             Self::Fish => vec![
-                "if set -q LVM_PATH_PREFIX; and test -n \"$LVM_PATH_PREFIX\"".to_string(),
-                "set -l __lvm_old_path (string split ':' -- \"$LVM_PATH_PREFIX\")".to_string(),
+                format!("set -l __lvm_home {home}"),
                 "set -l __lvm_new_path".to_string(),
                 "for __lvm_p in $PATH".to_string(),
-                "if not contains -- $__lvm_p $__lvm_old_path".to_string(),
+                "set -l __lvm_keep 1".to_string(),
+                "if test \"$__lvm_p\" = \"$__lvm_home\"".to_string(),
+                "set __lvm_keep 0".to_string(),
+                "end".to_string(),
+                "if string match -q -- \"$__lvm_home/*\" \"$__lvm_p\"".to_string(),
+                "set __lvm_keep 0".to_string(),
+                "end".to_string(),
+                "if test $__lvm_keep = 1".to_string(),
                 "set -a __lvm_new_path $__lvm_p".to_string(),
                 "end".to_string(),
                 "end".to_string(),
                 "set -gx PATH $__lvm_new_path".to_string(),
-                "end".to_string(),
             ],
             Self::PowerShell => vec![
-                "if ($env:LVM_PATH_PREFIX) {".to_string(),
-                "$__lvmOld = $env:LVM_PATH_PREFIX.Split(';') | Where-Object { $_ }".to_string(),
-                "$env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notin $__lvmOld }) -join ';'".to_string(),
-                "}".to_string(),
+                format!("$__lvmHome = {home}"),
+                "$env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -ne $__lvmHome -and $_ -notlike ($__lvmHome + '\\*') }) -join ';'".to_string(),
             ],
         }
     }
 
-    pub(crate) fn strip_paths(self, paths: &[PathBuf]) -> Vec<String> {
-        if paths.is_empty() {
+    /// Prepend the LVM-managed directories to a PATH that has just been
+    /// stripped of every entry inside the LVM home.
+    pub(crate) fn prepend_paths(self, dirs: &[PathBuf]) -> Vec<String> {
+        if dirs.is_empty() {
             return Vec::new();
         }
 
+        let separator = if self == Self::PowerShell { ';' } else { ':' };
+        let mut prefix = dirs
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(&separator.to_string());
+        prefix.push(separator);
+
         match self {
             Self::Bash | Self::Zsh => {
-                let patterns = paths
-                    .iter()
-                    .map(|p| self.quote(&p.to_string_lossy()))
-                    .collect::<Vec<_>>()
-                    .join("|");
-                vec![
-                    "__lvm_strip_path() {".to_string(),
-                    "local p out=".to_string(),
-                    "if [ -n \"${ZSH_VERSION-}\" ]; then".to_string(),
-                    format!(
-                        "for p in \"${{(@s.:.)PATH}}\"; do case \"$p\" in {patterns}) ;; *) out=\"${{out:+$out:}}$p\" ;; esac; done"
-                    ),
-                    "else".to_string(),
-                    "local IFS=:".to_string(),
-                    format!(
-                        "for p in $PATH; do case \"$p\" in {patterns}) ;; *) out=\"${{out:+$out:}}$p\" ;; esac; done"
-                    ),
-                    "fi".to_string(),
-                    "PATH=\"$out\"".to_string(),
-                    "}".to_string(),
-                    "__lvm_strip_path".to_string(),
-                    "unset -f __lvm_strip_path".to_string(),
-                ]
+                // Avoid a trailing empty PATH entry (which means "current
+                // directory") when the inherited PATH is empty or unset.
+                let trimmed = prefix.trim_end_matches(separator);
+                vec![format!(
+                    "if [ -n \"${{PATH-}}\" ]; then export PATH={}\"$PATH\"; else export PATH={}; fi",
+                    self.quote(&prefix),
+                    self.quote(trimmed)
+                )]
             }
             Self::Fish => {
-                let quoted = paths
+                let quoted = dirs
                     .iter()
                     .map(|p| self.quote(&p.to_string_lossy()))
                     .collect::<Vec<_>>()
                     .join(" ");
-                vec![
-                    "set -l __lvm_new_path".to_string(),
-                    "for __lvm_p in $PATH".to_string(),
-                    format!("if not contains -- $__lvm_p {quoted}"),
-                    "set -a __lvm_new_path $__lvm_p".to_string(),
-                    "end".to_string(),
-                    "end".to_string(),
-                    "set -gx PATH $__lvm_new_path".to_string(),
-                ]
+                vec![format!("set -gx PATH {quoted} $PATH")]
             }
             Self::PowerShell => {
-                let quoted = paths
-                    .iter()
-                    .map(|p| self.quote(&p.to_string_lossy()))
-                    .collect::<Vec<_>>()
-                    .join(",");
+                let trimmed = prefix.trim_end_matches(separator);
                 vec![format!(
-                    "$env:PATH = (($env:PATH -split ';') | Where-Object {{ $_ -notin @({quoted}) }}) -join ';'"
+                    "if ($env:PATH) {{ $env:PATH = {} + $env:PATH }} else {{ $env:PATH = {} }}",
+                    self.quote(&prefix),
+                    self.quote(trimmed)
                 )]
-            }
-        }
-    }
-
-    pub(crate) fn set_path_prefix(self, dirs: &[PathBuf]) -> Vec<String> {
-        let separator = if self == Self::PowerShell { ';' } else { ':' };
-        let prefix = if dirs.is_empty() {
-            String::new()
-        } else {
-            let mut prefix = dirs
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join(&separator.to_string());
-            prefix.push(separator);
-            prefix
-        };
-
-        match self {
-            Self::Bash | Self::Zsh => {
-                let mut lines = vec![format!("export LVM_PATH_PREFIX={}", self.quote(&prefix))];
-                if !prefix.is_empty() {
-                    // Avoid a trailing empty PATH entry (which means "current
-                    // directory") when the inherited PATH is empty or unset.
-                    let trimmed = prefix.trim_end_matches(separator);
-                    lines.push(format!(
-                        "if [ -n \"${{PATH-}}\" ]; then export PATH={}\"$PATH\"; else export PATH={}; fi",
-                        self.quote(&prefix),
-                        self.quote(trimmed)
-                    ));
-                }
-                lines
-            }
-            Self::Fish => {
-                let mut lines = vec![format!("set -gx LVM_PATH_PREFIX {}", self.quote(&prefix))];
-                if !dirs.is_empty() {
-                    let quoted = dirs
-                        .iter()
-                        .map(|p| self.quote(&p.to_string_lossy()))
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    lines.push(format!("set -gx PATH {quoted} $PATH"));
-                }
-                lines
-            }
-            Self::PowerShell => {
-                let mut lines = vec![format!("$env:LVM_PATH_PREFIX = {}", self.quote(&prefix))];
-                if !prefix.is_empty() {
-                    let trimmed = prefix.trim_end_matches(separator);
-                    lines.push(format!(
-                        "if ($env:PATH) {{ $env:PATH = {} + $env:PATH }} else {{ $env:PATH = {} }}",
-                        self.quote(&prefix),
-                        self.quote(trimmed)
-                    ));
-                }
-                lines
             }
         }
     }
@@ -367,61 +302,102 @@ mod tests {
     }
 
     #[test]
-    fn strip_old_path_prefix_covers_both_posix_dialects() {
+    fn strip_managed_paths_covers_both_posix_dialects() {
         for shell in [Shell::Bash, Shell::Zsh] {
-            let out = shell.strip_old_path_prefix().join("\n");
-            assert!(out.contains("LVM_PATH_PREFIX"), "{out}");
+            let out = shell.strip_managed_paths(Path::new("/h/.lvm")).join("\n");
             // zsh needs explicit splitting, bash needs IFS
             assert!(out.contains("${(@s.:.)PATH}"), "zsh branch missing: {out}");
             assert!(out.contains("local IFS=:"), "bash branch missing: {out}");
+            assert!(out.contains("home='/h/.lvm'"), "{out}");
         }
 
-        let fish = Shell::Fish.strip_old_path_prefix().join("\n");
-        assert!(fish.contains("string split ':'"), "{fish}");
-        assert!(fish.contains("not contains --"), "{fish}");
-
-        let ps = Shell::PowerShell.strip_old_path_prefix().join("\n");
-        assert!(ps.contains("-notin"), "{ps}");
-    }
-
-    #[test]
-    fn strip_paths_quotes_every_entry() {
-        assert!(Shell::Bash.strip_paths(&[]).is_empty());
-
-        let paths = vec![PathBuf::from("/a b/bin"), PathBuf::from("/c/bin")];
-
-        let bash = Shell::Bash.strip_paths(&paths).join("\n");
-        assert!(bash.contains("'/a b/bin'|'/c/bin'"), "{bash}");
-
-        let fish = Shell::Fish.strip_paths(&paths).join("\n");
+        let fish = Shell::Fish
+            .strip_managed_paths(Path::new("/h/.lvm"))
+            .join("\n");
         assert!(
-            fish.contains("not contains -- $__lvm_p '/a b/bin' '/c/bin'"),
+            fish.contains("string match -q -- \"$__lvm_home/*\""),
             "{fish}"
         );
 
-        let ps = Shell::PowerShell.strip_paths(&paths).join("\n");
-        assert!(ps.contains("'/a b/bin','/c/bin'"), "{ps}");
+        let ps = Shell::PowerShell
+            .strip_managed_paths(Path::new("/h/.lvm"))
+            .join("\n");
+        assert!(ps.contains("-notlike"), "{ps}");
+    }
+
+    /// Evaluate the generated strip prelude with a controlled PATH and return
+    /// the resulting PATH. `None` means the shell is unavailable here.
+    #[cfg(unix)]
+    fn stripped_path(shell: Shell, runner: &str, home: &str, path: &str) -> Option<String> {
+        use std::process::Command;
+
+        let script = format!(
+            "{}\nprintf '%s' \"$PATH\"",
+            shell.strip_managed_paths(Path::new(home)).join("\n")
+        );
+        let out = Command::new(runner)
+            .arg("-c")
+            .arg(script)
+            .env("PATH", path)
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     #[test]
-    fn set_path_prefix_tracks_prefix_and_avoids_empty_entries() {
+    #[cfg(unix)]
+    fn strip_managed_paths_reclaims_home_entries_only() {
+        let home = "/home/u/.lvm";
+        let path = concat!(
+            "/home/u/.lvm/node/v15.14.0/bin:",
+            "/home/u/.lvm/bin:",
+            "/home/u/.lvm:",
+            "/home/u/.lvm2/bin:",
+            "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        );
+        let expected = "/home/u/.lvm2/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+        for (shell, runner) in [(Shell::Bash, "bash"), (Shell::Zsh, "zsh")] {
+            let Some(got) = stripped_path(shell, runner, home, path) else {
+                continue;
+            };
+            assert_eq!(got, expected, "{runner} kept or dropped the wrong entries");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn strip_managed_paths_is_idempotent() {
+        let home = "/home/u/.lvm";
+        let path = "/home/u/.lvm/node/current/bin:/usr/bin:/bin";
+
+        let Some(once) = stripped_path(Shell::Bash, "bash", home, path) else {
+            return;
+        };
+        let twice = stripped_path(Shell::Bash, "bash", home, &once).unwrap();
+        assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn prepend_paths_avoids_empty_entries() {
         let dirs = vec![PathBuf::from("/a/bin")];
 
-        let bash = Shell::Bash.set_path_prefix(&dirs).join("\n");
-        assert!(bash.contains("export LVM_PATH_PREFIX='/a/bin:'"), "{bash}");
+        let bash = Shell::Bash.prepend_paths(&dirs).join("\n");
         assert!(bash.contains("if [ -n \"${PATH-}\" ]"), "{bash}");
+        assert!(bash.contains("export PATH='/a/bin:'\"$PATH\""), "{bash}");
         assert!(bash.contains("else export PATH='/a/bin'; fi"), "{bash}");
+        assert!(!bash.contains("LVM_PATH_PREFIX"), "{bash}");
 
-        let fish = Shell::Fish.set_path_prefix(&dirs).join("\n");
+        let fish = Shell::Fish.prepend_paths(&dirs).join("\n");
         assert!(fish.contains("set -gx PATH '/a/bin' $PATH"), "{fish}");
 
-        let ps = Shell::PowerShell.set_path_prefix(&dirs).join("\n");
+        let ps = Shell::PowerShell.prepend_paths(&dirs).join("\n");
         // Windows uses ';' as the PATH separator
         assert!(ps.contains("'/a/bin;'"), "{ps}");
         assert!(ps.contains("if ($env:PATH)"), "{ps}");
 
-        let empty = Shell::Bash.set_path_prefix(&[]).join("\n");
-        assert!(empty.contains("export LVM_PATH_PREFIX=''"), "{empty}");
-        assert!(!empty.contains("export PATH"), "{empty}");
+        assert!(Shell::Bash.prepend_paths(&[]).is_empty());
     }
 }
