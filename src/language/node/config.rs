@@ -71,3 +71,40 @@ impl NodeLanguage {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_and_arch_mapping_matches_node_dist_names() {
+        assert_eq!(os_name("macos"), "darwin");
+        assert_eq!(os_name("linux"), "linux");
+        assert_eq!(os_name("windows"), "win");
+        assert_eq!(arch_name("aarch64"), "arm64");
+        assert_eq!(arch_name("x86_64"), "x64");
+        assert_eq!(arch_name("x86"), "x86");
+    }
+
+    #[test]
+    fn download_url_and_filename_match_node_dist_layout() {
+        assert_eq!(
+            tarball_filename("22.11.0", "darwin", "arm64", "tar.gz"),
+            "node-v22.11.0-darwin-arm64.tar.gz"
+        );
+        assert_eq!(
+            download_url(
+                "https://nodejs.org/dist",
+                "22.11.0",
+                "linux",
+                "x64",
+                "tar.gz"
+            ),
+            "https://nodejs.org/dist/v22.11.0/node-v22.11.0-linux-x64.tar.gz"
+        );
+        assert_eq!(
+            download_url("https://nodejs.org/dist", "22.11.0", "win", "x64", "zip"),
+            "https://nodejs.org/dist/v22.11.0/node-v22.11.0-win-x64.zip"
+        );
+    }
+}

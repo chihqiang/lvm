@@ -50,3 +50,39 @@ pub(crate) fn target_arch() -> &'static str {
 pub(crate) fn python_versions_cache_filename() -> &'static str {
     "python-versions.txt"
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_and_arch_mapping_matches_standalone_targets() {
+        assert_eq!(os_name("macos"), "apple-darwin");
+        assert_eq!(os_name("linux"), "unknown-linux-gnu");
+        assert_eq!(os_name("windows"), "pc-windows-msvc");
+        assert_eq!(arch_name("aarch64"), "aarch64");
+        assert_eq!(arch_name("x86_64"), "x86_64");
+        assert_eq!(arch_name("x86"), "i686");
+    }
+
+    #[test]
+    fn tarball_filename_embeds_tag_and_target() {
+        let tag = python_tag();
+        assert_eq!(
+            tarball_filename("3.12.4", "apple-darwin", "aarch64", "tar.gz"),
+            format!("cpython-3.12.4+{tag}-aarch64-apple-darwin-install_only.tar.gz")
+        );
+    }
+
+    #[test]
+    fn download_url_points_at_the_same_asset_name() {
+        let tag = python_tag();
+        let url = download_url("3.12.4", "unknown-linux-gnu", "x86_64", "tar.gz");
+        assert!(
+            url.ends_with(&format!(
+                "/{tag}/cpython-3.12.4+{tag}-x86_64-unknown-linux-gnu-install_only.tar.gz"
+            )),
+            "{url}"
+        );
+    }
+}
