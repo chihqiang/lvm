@@ -7,7 +7,7 @@ use lvm::core::config;
 use lvm::language::{Language, LanguageRegistry};
 
 use crate::commands::shell::Shell;
-use crate::commands::{output, try_resolve_installed_local};
+use crate::commands::{is_manageable, output, try_resolve_installed_local};
 
 enum Planned {
     Version(String),
@@ -39,13 +39,25 @@ pub(crate) fn use_shell(
     let shell = Shell::parse(shell_name)?;
 
     let names: Vec<&str> = registry.list_names();
+    // Languages that were never installed have nothing to activate: skip them
+    // entirely so their variables and PATH entries are left untouched.
+    let manageable: BTreeSet<&str> = names
+        .iter()
+        .copied()
+        .filter(|name| registry.get(name).is_some_and(is_manageable))
+        .collect();
     let var_names: BTreeSet<&'static str> = names
         .iter()
+        .filter(|name| manageable.contains(*name))
         .filter_map(|name| registry.get(name))
         .flat_map(|lang| lang.env_var_names())
         .collect();
 
     let mut lines = shell.base_init(&var_names);
+
+    // An empty plan means "leave the project" (reset), where stale version
+    // markers must be cleared for every language.
+    let is_reset = plans.is_empty();
 
     let mut planned: HashMap<String, Planned> = HashMap::new();
     for (lang, version) in plans {
@@ -105,12 +117,15 @@ pub(crate) fn use_shell(
         if !matches!(planned.get(name), Some(Planned::Fallback) | None) {
             continue;
         }
+        if !manageable.contains(name) && !planned.contains_key(name) && !is_reset {
+            continue;
+        }
         lines.push(shell.unset(&language.version_env_var()));
         if language.global_current_version()?.is_some() {
             for (var, value) in language.env_extra_vars() {
                 lines.push(shell.set(var, &value.to_string_lossy()));
             }
-        } else {
+        } else if manageable.contains(name) {
             for var in language.env_var_names() {
                 if !assigned_vars.contains(var) {
                     lines.extend(shell.restore_var(var));
@@ -132,9 +147,11 @@ pub(crate) fn use_shell(
             }
             Some(Planned::System) => {
                 lines.push(shell.set(&language.version_env_var(), config::SYSTEM_VERSION_KEYWORD));
-                for var in language.env_var_names() {
-                    if !assigned_vars.contains(var) {
-                        lines.extend(shell.restore_var(var));
+                if manageable.contains(name) {
+                    for var in language.env_var_names() {
+                        if !assigned_vars.contains(var) {
+                            lines.extend(shell.restore_var(var));
+                        }
                     }
                 }
             }

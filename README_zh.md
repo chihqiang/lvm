@@ -415,7 +415,7 @@ eval "$(lvm env)"    # PATH 和各语言环境变量
 eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 ```
 
-- **`lvm env`**：输出 `LVM_HOME`、各语言的 `current` 二进制目录，以及全局激活语言的 `GOPATH`、`FLUTTER_HOME`、`KOTLIN_HOME` 等环境变量，并记录用户原始环境值以便项目切换后恢复；重复执行不会产生重复 PATH 条目。Windows 输出 cmd.exe 语法。该命令是可选的，`lvm hook` 会自行初始化同样的状态。
+- **`lvm env`**：输出 `LVM_HOME`、各语言的 `current` 二进制目录，以及全局激活语言的 `GOPATH`、`FLUTTER_HOME`、`KOTLIN_HOME` 等环境变量。仅包含已安装或已全局激活的语言——从未安装过的语言不会出现在输出中，其变量也不会被改动。该命令同时记录用户原始环境值以便项目切换后恢复，重复执行不会产生重复 PATH 条目。Windows 输出 cmd.exe 语法。该命令是可选的，`lvm hook` 会自行初始化同样的状态。
 - **`lvm hook`**：输出自动切换脚本。默认自动检测当前 shell，可用 `--shell` 指定。bash 通过 `PROMPT_COMMAND`，zsh 通过 `chpwd` 钩子，fish 使用 `--on-variable PWD`，powershell 覆写 `prompt` 函数。进入含 `.lvmrc` 或 `.nvmrc` 的目录时执行 `lvm use --shell ...`，只修改当前 shell 环境；离开项目时执行 `lvm use --reset --shell ...` 恢复全局版本。全程不改动全局软链接。使用 `current_exe()` 获取实际的二进制路径，无论 lvm 安装在哪里都能正确工作。Windows 上不可用（除非显式 `--shell powershell`）。
 - **`lvm use --shell <bash|zsh|fish|powershell>`**：输出项目级版本的激活代码（`LVM_<LANG>_VERSION`、`PATH` 及语言 HOME 变量）。`system` 会把该语言从 PATH 中移除，切换时会替换而非重复 PATH 条目。加 `--reset` 可清理覆盖。
 - **Shell 状态变量**：`LVM_<LANG>_VERSION`（项目版本）、`LVM_ACTIVE_DIR`（hook 检测到的项目根目录）、`LVM_PATH_PREFIX`（注入的 PATH 条目，用于恢复原顺序）。

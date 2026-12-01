@@ -202,6 +202,9 @@ fn use_shell_does_not_clobber_shared_pub_cache() {
 fn env_includes_only_globally_active_languages() {
     let temp = TempDir::new().unwrap();
     write_fake_version(&temp, "node", "v20.0.0", "node");
+    // java is installed but not globally active: its variables still need a
+    // snapshot so project switches can be undone.
+    write_fake_version(&temp, "java", "17.0.0", "java");
     let project = temp.path().join("project");
     fs::create_dir_all(&project).unwrap();
 
@@ -220,6 +223,9 @@ fn env_includes_only_globally_active_languages() {
     assert!(out.contains("current/node/bin"), "{out}");
     assert!(!out.contains("current/java/bin"), "{out}");
     assert!(out.contains("LVM_BASE_INIT=1"), "{out}");
+    assert!(out.contains("LVM_BASE_JAVA_HOME"), "{out}");
+    // go is not installed at all, so it must not appear anywhere.
+    assert!(!out.contains("GOPATH"), "{out}");
     let legacy_bin = format!("{}:", lvm_home(&temp).join("bin").display());
     assert!(
         out.contains(&legacy_bin),
@@ -431,4 +437,72 @@ echo "after=${{LVM_NODE_VERSION-<unset>}}"
     );
     assert!(out.contains("project=22.0.0"), "{out}");
     assert!(out.contains("after=<unset>"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn activation_leaves_uninstalled_language_vars_untouched() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=20.0.0\n").unwrap();
+
+    let lvm = lvm_bin();
+    let script = format!(
+        r#"
+export PATH="/usr/bin:/bin"
+export JAVA_HOME=/opt/custom-jdk
+export GOPATH=/opt/custom-go
+eval "$("{lvm}" env)"
+eval "$("{lvm}" use --shell bash)"
+echo "java=$JAVA_HOME"
+echo "go=$GOPATH"
+echo "has-java-snapshot=${{LVM_BASE_JAVA_HOME-<unset>}}"
+"#
+    );
+
+    let output = Command::new("bash")
+        .args(["--noprofile", "--norc", "-c", &script])
+        .current_dir(&project)
+        .env("XDG_DATA_HOME", temp.path())
+        .env("HOME", temp.path())
+        .env("USERPROFILE", temp.path())
+        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_BASE_INIT")
+        .env_remove("LVM_NODE_VERSION")
+        .output()
+        .unwrap();
+
+    let out = stdout(&output);
+    assert!(
+        output.status.success(),
+        "stderr: {}\nstdout: {out}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(out.contains("java=/opt/custom-jdk"), "{out}");
+    assert!(out.contains("go=/opt/custom-go"), "{out}");
+    assert!(out.contains("has-java-snapshot=<unset>"), "{out}");
+}
+
+#[test]
+fn env_skips_languages_that_are_not_installed() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+
+    let output = run(&temp, &project, &["env"]);
+    assert!(output.status.success());
+
+    let out = stdout(&output);
+    for var in [
+        "JAVA_HOME",
+        "GOPATH",
+        "PUB_CACHE",
+        "DART_HOME",
+        "PYTHON_HOME",
+    ] {
+        assert!(!out.contains(var), "{var} must not appear: {out}");
+    }
 }

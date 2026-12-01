@@ -4,7 +4,7 @@ use lvm::core::config;
 use lvm::language::LanguageRegistry;
 
 use crate::commands::shell::Shell;
-use crate::commands::{cli, output};
+use crate::commands::{cli, is_manageable, output};
 
 fn path_entries(registry: &LanguageRegistry) -> Vec<std::path::PathBuf> {
     let mut entries = Vec::new();
@@ -31,10 +31,13 @@ fn path_entries(registry: &LanguageRegistry) -> Vec<std::path::PathBuf> {
 }
 
 fn env_var_names(registry: &LanguageRegistry) -> std::collections::BTreeSet<&'static str> {
+    // Only languages that can actually be activated need their variables
+    // snapshotted; never-installed languages are left untouched.
     registry
         .list_names()
         .iter()
         .filter_map(|name| registry.get(name))
+        .filter(|lang| is_manageable(*lang))
         .flat_map(|lang| lang.env_var_names())
         .collect()
 }

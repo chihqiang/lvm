@@ -52,6 +52,15 @@ pub(crate) fn get_language<'a>(
     })
 }
 
+/// Whether LVM can activate a version of this language at all: either a
+/// global `current` link exists, or at least one version is installed.
+/// Languages that were never installed must not appear in generated
+/// environment scripts or have their variables touched.
+pub(crate) fn is_manageable(p: &dyn Language) -> bool {
+    p.global_current_version().is_ok_and(|v| v.is_some())
+        || p.list_installed().is_ok_and(|v| !v.is_empty())
+}
+
 /// Resolve a version against locally installed releases when possible,
 /// avoiding network calls. Returns None if the version is not installed.
 pub(crate) fn try_resolve_installed_local(
