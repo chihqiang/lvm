@@ -557,6 +557,7 @@ fn use_shell_exports_active_message() {
 
 // ─── 命令级覆盖 ───
 
+#[cfg(unix)]
 fn set_current(temp: &TempDir, language: &str, version_dir: &str) {
     let current = lvm_home(temp).join("current");
     fs::create_dir_all(&current).unwrap();
@@ -564,7 +565,6 @@ fn set_current(temp: &TempDir, language: &str, version_dir: &str) {
     if link.symlink_metadata().is_ok() {
         fs::remove_file(&link).unwrap();
     }
-    #[cfg(unix)]
     std::os::unix::fs::symlink(lvm_home(temp).join(language).join(version_dir), link).unwrap();
 }
 
