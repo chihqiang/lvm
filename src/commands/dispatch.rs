@@ -4,6 +4,7 @@ use clap::{ArgMatches, Command};
 use crate::commands;
 use crate::commands::output;
 use lvm::core::config;
+use lvm::core::lvmrc;
 use lvm::core::plan::{resolve_install_args, write_current_versions_to_lvmrc};
 use lvm::language;
 use lvm::language::LanguageRegistry;
@@ -74,8 +75,42 @@ pub(crate) fn execute(
             let set_default = !no_default;
             let skip_install = sub.get_flag("skip-install");
             let save = sub.get_flag("save");
+            let shell = sub.get_one::<String>("shell").map(String::as_str);
+            let reset = sub.get_flag("reset");
 
-            let plans = resolve_install_args(arg_lang, arg_ver, registry)?;
+            if reset && shell.is_none() {
+                bail!("--reset requires --shell <bash|zsh|fish|powershell>");
+            }
+            if reset && (arg_lang.is_some() || arg_ver.is_some()) {
+                bail!("--reset cannot be combined with a language or version");
+            }
+
+            let plans = if reset {
+                Vec::new()
+            } else {
+                match resolve_install_args(arg_lang, arg_ver, registry) {
+                    Ok(plans) => plans,
+                    Err(_)
+                        if shell.is_some()
+                            && arg_lang.is_none()
+                            && arg_ver.is_none()
+                            && lvmrc::find_lvmrc().is_none()
+                            && lvmrc::find_rc_file(".nvmrc").is_none() =>
+                    {
+                        Vec::new()
+                    }
+                    Err(err) => return Err(err),
+                }
+            };
+
+            if let Some(shell_name) = shell {
+                if save {
+                    output::warn("--save is ignored with --shell");
+                }
+                commands::use_shell(registry, &plans, shell_name)?;
+                return Ok(());
+            }
+
             for (lang, ver) in &plans {
                 commands::use_version(registry, lang, ver.as_deref(), set_default, skip_install)?;
             }

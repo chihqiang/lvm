@@ -36,23 +36,28 @@ lvm current go 2>&1 | grep -q 'v1' && pass "lvm current go → $(lvm current go)
 section "3. 环境变量 (lvm env)"
 [[ "$LVM_HOME" == "/root/.lvm" ]] && pass "LVM_HOME=$LVM_HOME" || fail "LVM_HOME=$LVM_HOME"
 [[ "$GOPATH" == "/root/.lvm/current/go/packages" ]] && pass "GOPATH=$GOPATH" || fail "GOPATH=$GOPATH"
-echo "$PATH" | grep -q '/root/.lvm/bin' && pass "PATH 包含 /root/.lvm/bin" || fail "PATH 缺少 /root/.lvm/bin"
 echo "$PATH" | grep -q '/root/.lvm/current/node/bin' && pass "PATH 包含 node bin" || fail "PATH 缺少 node bin"
+echo "$PATH" | grep -q '/root/.lvm/current/go/bin' && pass "PATH 包含 go bin" || fail "PATH 缺少 go bin"
 
 section "4. which / list"
 lvm which node 2>&1 | grep -q '/node/v20.*/bin/node' && pass "which node → $(lvm which node)" || fail "which node 异常"
 lvm list node 2>&1 | grep -q 'current, default' && pass "list node 标注 current, default" || fail "list node 缺少标记"
 lvm list go 2>&1 | grep -q 'current, default' && pass "list go 标注 current, default" || fail "list go 缺少标记"
 
-section "5. hook 自动切换 (未安装→跳过 / 已安装→切换 / .nvmrc LTS)"
+section "5. hook 自动切换 (未安装→跳过 / 已安装→切换 / 离开→恢复 / .nvmrc LTS)"
 echo "node=22" > /tmp/lvmtest/a/.lvmrc           # 未安装 → 应跳过不下载
-( cd /tmp/lvmtest/a && __lvm_auto >/dev/null 2>&1 )
-lvm current node 2>&1 | grep -q 'v20.20.2' \
-  && pass "未安装版本 node22 被跳过, 当前仍为 v20.20.2" || fail "未安装版本处理异常"
+( cd /tmp/lvmtest/a && __lvm_auto >/dev/null 2>&1 && [ -z "${LVM_NODE_VERSION-}" ] ) \
+  && pass "未安装版本 node22 被跳过, 当前 shell 无项目覆盖" || fail "未安装版本处理异常"
 
 echo "node=20.20.2" > /tmp/lvmtest/b/.lvmrc      # 已安装 → 应切换
-( cd /tmp/lvmtest/b && __lvm_auto >/dev/null 2>&1 )
-lvm current node 2>&1 | grep -q 'v20.20.2' && pass "已安装版本切换正常" || fail "已安装版本切换异常"
+( cd /tmp/lvmtest/b && __lvm_auto >/dev/null 2>&1 \
+    && [ "$LVM_NODE_VERSION" = "20.20.2" ] \
+    && command -v node | grep -q '/node/v20.20.2/bin/node' ) \
+  && pass "已安装版本切换正常 (shell 环境变量)" || fail "已安装版本切换异常"
+
+( cd /tmp/lvmtest/b && __lvm_auto >/dev/null 2>&1; cd /tmp/lvmtest; __lvm_auto >/dev/null 2>&1 \
+    && [ -z "${LVM_NODE_VERSION-}" ] ) \
+  && pass "离开项目后项目级环境变量已清理" || fail "离开项目后仍残留项目级覆盖"
 
 echo "lts/iron" > /tmp/lvmtest/c/.nvmrc           # LTS 别名
 ( cd /tmp/lvmtest/c && __lvm_auto >/dev/null 2>&1 ); ret=$?

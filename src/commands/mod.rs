@@ -11,6 +11,7 @@ pub(crate) mod list;
 pub(crate) mod output;
 pub(crate) mod prune;
 pub(crate) mod reinstall;
+pub(crate) mod shell;
 pub(crate) mod uninstall;
 pub(crate) mod use_version;
 pub(crate) mod which;
@@ -29,7 +30,7 @@ pub(crate) use list::{list, list_remote};
 pub(crate) use prune::prune;
 pub(crate) use reinstall::reinstall_packages;
 pub(crate) use uninstall::uninstall;
-pub(crate) use use_version::use_version;
+pub(crate) use use_version::{use_shell, use_version};
 pub(crate) use which::which;
 
 use anyhow::{Context, Result};

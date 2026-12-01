@@ -90,8 +90,8 @@ impl Language for PythonLanguage {
         Self::fetch_latest_version()
     }
 
-    fn env_extra_vars(&self) -> Vec<(&'static str, std::path::PathBuf)> {
-        vec![("PYTHON_HOME", self.current_link())]
+    fn env_extra_vars_at(&self, root: &std::path::Path) -> Vec<(&'static str, std::path::PathBuf)> {
+        vec![("PYTHON_HOME", root.to_path_buf())]
     }
 }
 

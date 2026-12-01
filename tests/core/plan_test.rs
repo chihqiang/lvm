@@ -40,6 +40,10 @@ impl Language for CurrentLanguage {
     fn current_version(&self) -> Result<Option<String>> {
         Ok(self.current.map(str::to_string))
     }
+
+    fn global_current_version(&self) -> Result<Option<String>> {
+        Ok(self.current.map(str::to_string))
+    }
 }
 
 fn registry(names: &[&'static str]) -> LanguageRegistry {

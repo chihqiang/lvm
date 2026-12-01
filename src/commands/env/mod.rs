@@ -1,8 +1,9 @@
-use clap_complete::{Shell, generate};
+use clap_complete::{Shell as CompletionShell, generate};
 
 use lvm::core::config;
 use lvm::language::{self, LanguageRegistry};
 
+use crate::commands::shell::Shell;
 use crate::commands::{cli, output};
 
 pub(crate) fn env(registry: &LanguageRegistry) {
@@ -10,20 +11,21 @@ pub(crate) fn env(registry: &LanguageRegistry) {
         output::warn("Cannot determine LVM home directory");
         return;
     };
-    let bin_path = lvm_home_path.join(config::BIN_DIR);
 
-    let mut path_entries = Vec::new();
+    let mut path_entries: Vec<std::path::PathBuf> = Vec::new();
     let mut extra_vars = Vec::new();
     for name in registry.list_names() {
-        if let Some(lang) = registry.get(name)
-            && lang.current_version().is_ok_and(|v| v.is_some())
-        {
-            path_entries.push(lang.current_bin_dir());
-            path_entries.extend(lang.env_extra_paths());
-            extra_vars.extend(lang.env_extra_vars());
+        if let Some(lang) = registry.get(name) {
+            for dir in std::iter::once(lang.current_bin_dir()).chain(lang.env_extra_paths()) {
+                if !path_entries.contains(&dir) {
+                    path_entries.push(dir);
+                }
+            }
+            if lang.global_current_version().is_ok_and(|v| v.is_some()) {
+                extra_vars.extend(lang.env_extra_vars());
+            }
         }
     }
-    path_entries.push(bin_path);
 
     let sep = language::path_separator();
     let path_str = path_entries
@@ -39,20 +41,48 @@ pub(crate) fn env(registry: &LanguageRegistry) {
         }
         println!("set \"PATH={path_str};%PATH%\"");
     } else {
-        println!("export LVM_HOME=\"{}\"", lvm_home_path.display());
-        for (key, val) in extra_vars {
-            println!("export {key}=\"{}\"", val.display());
+        let var_names: std::collections::BTreeSet<&'static str> = registry
+            .list_names()
+            .iter()
+            .filter_map(|name| registry.get(name))
+            .flat_map(|lang| lang.env_var_names())
+            .collect();
+        for line in Shell::Bash.base_init(&var_names) {
+            println!("{line}");
         }
-        println!("export PATH=\"{path_str}:$PATH\"");
+        println!(
+            "export LVM_HOME={}",
+            Shell::Bash.quote(&lvm_home_path.to_string_lossy())
+        );
+        for (key, val) in extra_vars {
+            println!("{}", Shell::Bash.set(key, &val.to_string_lossy()));
+        }
+        let path_prefix = format!("{path_str}{sep}");
+        println!("export PATH={}\"$PATH\"", Shell::Bash.quote(&path_prefix));
     }
 }
 
 pub(crate) fn env_completions(shell: &str) {
     let mut cmd = cli::build_cli();
     match shell {
-        "bash" => generate(Shell::Bash, &mut cmd, "lvm", &mut std::io::stdout()),
-        "zsh" => generate(Shell::Zsh, &mut cmd, "lvm", &mut std::io::stdout()),
-        "fish" => generate(Shell::Fish, &mut cmd, "lvm", &mut std::io::stdout()),
+        "bash" => generate(
+            CompletionShell::Bash,
+            &mut cmd,
+            "lvm",
+            &mut std::io::stdout(),
+        ),
+        "zsh" => generate(
+            CompletionShell::Zsh,
+            &mut cmd,
+            "lvm",
+            &mut std::io::stdout(),
+        ),
+        "fish" => generate(
+            CompletionShell::Fish,
+            &mut cmd,
+            "lvm",
+            &mut std::io::stdout(),
+        ),
         _ => output::warn(format!(
             "Unknown shell '{shell}', supported: bash, zsh, fish"
         )),

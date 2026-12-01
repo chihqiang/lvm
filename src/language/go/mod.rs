@@ -84,14 +84,14 @@ impl Language for GoLanguage {
         fs::create_dir_all(&packages_bin).context("Failed to create Go packages directory")
     }
 
-    fn env_extra_paths(&self) -> Vec<std::path::PathBuf> {
+    fn env_extra_paths_at(&self, root: &std::path::Path) -> Vec<std::path::PathBuf> {
         let (pkgs, bin) = go_packages_bin_path();
-        vec![self.current_link().join(pkgs).join(bin)]
+        vec![root.join(pkgs).join(bin)]
     }
 
-    fn env_extra_vars(&self) -> Vec<(&'static str, std::path::PathBuf)> {
+    fn env_extra_vars_at(&self, root: &std::path::Path) -> Vec<(&'static str, std::path::PathBuf)> {
         let (pkgs, _) = go_packages_bin_path();
-        vec![("GOPATH", self.current_link().join(pkgs))]
+        vec![("GOPATH", root.join(pkgs))]
     }
 
     fn list_remote_versions(&self) -> Result<Vec<String>> {

@@ -1,3 +1,7 @@
+mod activate;
+
+pub(crate) use activate::use_shell;
+
 use lvm::core::alias;
 use lvm::core::config;
 use lvm::core::lvmrc;

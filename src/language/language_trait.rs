@@ -120,12 +120,45 @@ pub trait Language: Send + Sync {
         Ok(())
     }
 
+    /// Extra PATH entries for the global `current` symlink.
     fn env_extra_paths(&self) -> Vec<PathBuf> {
+        self.env_extra_paths_at(&self.current_link())
+    }
+
+    /// Extra PATH entries for a concrete installed version.
+    fn env_extra_paths_for(&self, version: &str) -> Vec<PathBuf> {
+        self.env_extra_paths_at(&self.version_dir(version))
+    }
+
+    fn env_extra_paths_at(&self, _root: &Path) -> Vec<PathBuf> {
         vec![]
     }
 
+    /// Extra environment variables for the global `current` symlink.
     fn env_extra_vars(&self) -> Vec<(&'static str, PathBuf)> {
+        self.env_extra_vars_at(&self.current_link())
+    }
+
+    /// Extra environment variables for a concrete installed version.
+    fn env_extra_vars_for(&self, version: &str) -> Vec<(&'static str, PathBuf)> {
+        self.env_extra_vars_at(&self.version_dir(version))
+    }
+
+    fn env_extra_vars_at(&self, _root: &Path) -> Vec<(&'static str, PathBuf)> {
         vec![]
+    }
+
+    /// Environment variable names managed by this language, independent of version.
+    fn env_var_names(&self) -> Vec<&'static str> {
+        self.env_extra_vars_at(Path::new(""))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    /// Environment variable holding the active (project-level) version.
+    fn version_env_var(&self) -> String {
+        format!("LVM_{}_VERSION", self.name().to_uppercase())
     }
 
     fn package_manager_binary(&self) -> Option<&'static str> {
@@ -225,7 +258,8 @@ pub trait Language: Send + Sync {
         ))
     }
 
-    fn current_version(&self) -> Result<Option<String>> {
+    /// Version activated by the global `current` symlink, ignoring shell overrides.
+    fn global_current_version(&self) -> Result<Option<String>> {
         let link = self.current_link();
         match fs::read_link(&link) {
             Ok(target) if target.exists() => {
@@ -239,6 +273,21 @@ pub trait Language: Send + Sync {
         }
     }
 
+    /// Active version in this shell. A project-level `LVM_<LANG>_VERSION`
+    /// override wins over the global symlink; `system` means no LVM version.
+    fn current_version(&self) -> Result<Option<String>> {
+        if let Ok(raw) = std::env::var(self.version_env_var()) {
+            let raw = raw.trim();
+            if raw == config::SYSTEM_VERSION_KEYWORD {
+                return Ok(None);
+            }
+            if !raw.is_empty() {
+                return Ok(Some(self.strip_version_prefix(raw).to_string()));
+            }
+        }
+        self.global_current_version()
+    }
+
     fn uninstall(&self, version: &str) -> Result<()> {
         let version = self.strip_version_prefix(version);
         fslink::uninstall_version(
@@ -246,7 +295,7 @@ pub trait Language: Send + Sync {
             &self.current_link(),
             &self.bin_link(),
             &self.extra_bin_links(),
-            self.current_version()?.as_deref(),
+            self.global_current_version()?.as_deref(),
             version,
         )
         .with_context(|| format!("Failed to uninstall {} version", self.name()))

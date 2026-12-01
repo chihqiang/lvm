@@ -65,14 +65,14 @@ impl Language for DartLanguage {
         Self::fetch_latest_version()
     }
 
-    fn env_extra_paths(&self) -> Vec<std::path::PathBuf> {
-        vec![self.current_link().join(lvm_config::BIN_DIR)]
+    fn env_extra_paths_at(&self, root: &std::path::Path) -> Vec<std::path::PathBuf> {
+        vec![root.join(lvm_config::BIN_DIR)]
     }
 
-    fn env_extra_vars(&self) -> Vec<(&'static str, std::path::PathBuf)> {
+    fn env_extra_vars_at(&self, root: &std::path::Path) -> Vec<(&'static str, std::path::PathBuf)> {
         vec![
-            ("DART_HOME", self.current_link()),
-            ("PUB_CACHE", self.current_link().join("pub-cache")),
+            ("DART_HOME", root.to_path_buf()),
+            ("PUB_CACHE", root.join("pub-cache")),
         ]
     }
 }

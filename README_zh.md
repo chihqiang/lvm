@@ -41,7 +41,7 @@ eval "$(lvm env)"
 eval "$(lvm hook)"
 ```
 
-`lvm env` 设置 `LVM_HOME`、将 `~/.lvm/bin` 加入 PATH，并输出各语言的环境变量（如 `GOPATH`、`JAVA_HOME`、`FLUTTER_HOME`）——仅对已激活版本的语言生效。`lvm hook` 启用进入目录时自动切换版本（当目录包含 `.lvmrc` 或 `.nvmrc` 时）。
+`lvm env` 设置 `LVM_HOME`、将各语言的 `current` 二进制目录加入 PATH，并输出各语言的环境变量（如 `GOPATH`、`JAVA_HOME`、`FLUTTER_HOME`）——仅对存在全局激活版本的语言生效。`lvm hook` 启用进入目录时的**项目级**自动切换（当目录包含 `.lvmrc` 或 `.nvmrc` 时）。项目级切换只修改当前 shell 的环境变量，不会改动全局 `current` 软链接，因此不同终端可以同时使用不同版本。
 
 ## Quick Start
 
@@ -219,7 +219,7 @@ lvm current rust
 | ------- | ----------- |
 | `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--no-default`、`--offline`、`--reinstall-packages-from` |
 | `lvm uninstall <language> <version>` | 卸载已安装版本 |
-| `lvm use [language] [version]` | 切换当前版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 默认别名 → 最新版查找。支持 `--save`、`--no-default` |
+| `lvm use [language] [version]` | 切换**全局**版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 默认别名 → 最新版查找。支持 `--save`、`--no-default`。使用 `--shell <bash\|zsh\|fish\|powershell>` 只输出 shell 激活代码而不改全局软链接，`--reset --shell <shell>` 清理项目级覆盖 |
 | `lvm list <language>` | 列出已安装版本（标记 current/default） |
 | `lvm list-remote <language>` | 列出可安装版本，支持 `--lts` 过滤仅 LTS |
 | `lvm current [language]` | 显示当前使用版本，不指定 language 显示所有语言 |
@@ -282,6 +282,15 @@ lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`）自动切
 | 最新稳定版 | `node` | 最新的非 LTS 发布版 |
 
 若 `.lvmrc` 与 `.nvmrc` 同时存在， `.lvmrc` 优先—— `.nvmrc` 仅作为回退。
+
+#### 全局版本与项目级版本
+
+- `lvm use node 26`（不带 `--shell`）是**全局**切换：更新 `current` 软链接和 `default` 别名。新开的 shell、未运行 hook 的工具都使用该版本。
+- 项目自动切换（`.lvmrc`/`.nvmrc` + `lvm hook`）只在**当前 shell 内生效**：导出 `LVM_<LANG>_VERSION`（例如 `LVM_NODE_VERSION`）、语言对应的 HOME/GOPATH/PUB_CACHE 变量，并把该版本的 `bin` 目录前置到 `PATH`。它**不会**修改全局软链接，因此两个终端可以同时使用不同版本。
+- `lvm current`、`lvm which`、`lvm list` 会优先读取当前 shell 的 `LVM_<LANG>_VERSION`，其次才是全局软链接。
+- `lvm use --shell <shell>` 输出激活脚本（hook 内部使用）；`lvm use --reset --shell <shell>` 清理项目级覆盖并回退到全局版本。
+- `lvm env` 会记录被管理环境变量的原始值，便于离开项目时恢复。
+- 不经过 shell hook 的工具（从桌面图标启动的 IDE、GUI 程序、cron）不会获得项目级覆盖，而是使用全局版本。请从已运行 hook 的 shell 中启动它们，或在其环境变量中手动设置 `LVM_<LANG>_VERSION`。
 
 使用 `--save` / `-w` 可在安装或切换后自动写入：
 
@@ -399,8 +408,9 @@ eval "$(lvm env)"    # PATH 和各语言环境变量
 eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 ```
 
-- **`lvm env`**：输出 `LVM_HOME`、`GOPATH`（Go）、`FLUTTER_HOME`（Flutter）、`KOTLIN_HOME`（Kotlin）、`PATH` 环境变量。仅包含已激活版本的语言——不会为未使用的语言输出无用的环境变量。`rustc` 和 `cargo` 也会链接到 `~/.lvm/bin/`。Windows 输出 cmd.exe 语法。
-- **`lvm hook`**：输出自动切换脚本。默认自动检测当前 shell，可用 `--shell` 指定。bash 通过 `PROMPT_COMMAND`，zsh 通过 `chpwd` 钩子，fish 使用 `--on-variable PWD`，powershell 覆写 `prompt` 函数，进入含 `.lvmrc` 或 `.nvmrc` 的目录时自动执行 `lvm use`。使用 `current_exe()` 获取实际的二进制路径，无论 lvm 安装在哪里都能正确工作。Windows 上不可用（除非显式 `--shell powershell`）。
+- **`lvm env`**：输出 `LVM_HOME`、各语言的 `current` 二进制目录，以及全局激活语言的 `GOPATH`、`FLUTTER_HOME`、`KOTLIN_HOME` 等环境变量，并记录用户原始环境值以便项目切换后恢复。Windows 输出 cmd.exe 语法。
+- **`lvm hook`**：输出自动切换脚本。默认自动检测当前 shell，可用 `--shell` 指定。bash 通过 `PROMPT_COMMAND`，zsh 通过 `chpwd` 钩子，fish 使用 `--on-variable PWD`，powershell 覆写 `prompt` 函数。进入含 `.lvmrc` 或 `.nvmrc` 的目录时执行 `lvm use --shell ...`，只修改当前 shell 环境；离开项目时执行 `lvm use --reset --shell ...` 恢复全局版本。全程不改动全局软链接。使用 `current_exe()` 获取实际的二进制路径，无论 lvm 安装在哪里都能正确工作。Windows 上不可用（除非显式 `--shell powershell`）。
+- **`lvm use --shell <bash|zsh|fish|powershell>`**：输出项目级版本的激活代码（`LVM_<LANG>_VERSION`、`PATH` 及语言 HOME 变量）。加 `--reset` 可清理覆盖。
 - **`lvm env --shell bash|zsh|fish`**：输出命令补全脚本。
 - **Node.js**：npm 全局包安装到对应版本目录，切换版本后不共享。
 - **Go**：`GOPATH` 自动设为 `$LVM_HOME/current/go/packages`（符号链接动态指向当前版本），`go install` 安装的二进制与系统和其他版本隔离。
@@ -411,7 +421,7 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 
 ```bash
 ~/.lvm/
-├── bin/                  # 全局符号链接（加入 PATH）
+├── bin/                  # 全局二进制符号链接（通过 current/ 的 PATH 条目生效）
 │   ├── node     -> current/node/bin/node
 │   ├── go       -> current/go/bin/go
 │   ├── java     -> current/java/bin/java

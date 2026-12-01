@@ -51,7 +51,7 @@ pub(crate) fn install_subcommand() -> Command {
 
 fn use_subcommand() -> Command {
     Command::new("use")
-        .about("Switch to a specific version")
+        .about("Switch the global version, or print project shell activation")
         .arg(language_arg(false))
         .arg(version_arg(false, "Version to use"))
         .arg(
@@ -71,6 +71,19 @@ fn use_subcommand() -> Command {
                 .long("save")
                 .short('w')
                 .help("Write version to .lvmrc")
+                .action(clap::ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("shell")
+                .long("shell")
+                .help("Print shell activation code instead of changing global symlinks")
+                .value_name("SHELL")
+                .value_parser(["bash", "zsh", "fish", "powershell"]),
+        )
+        .arg(
+            Arg::new("reset")
+                .long("reset")
+                .help("Clear project-level version overrides (requires --shell)")
                 .action(clap::ArgAction::SetTrue),
         )
 }
