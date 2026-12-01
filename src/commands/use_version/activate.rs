@@ -205,42 +205,12 @@ pub(crate) fn use_shell(
         );
     }
 
-    lines.extend(shell.strip_old_path_prefix());
-
-    let mut system_paths = Vec::new();
-    for &name in &names {
-        if !matches!(planned.get(name), Some(Planned::System)) {
-            continue;
-        }
-        let Some(language) = registry.get(name) else {
-            continue;
-        };
-        push_unique(&mut system_paths, language.current_bin_dir());
-        for dir in language.env_extra_paths() {
-            push_unique(&mut system_paths, dir);
-        }
-        // The legacy shared bin directory links every language into `current`,
-        // so it has to be removed to let `system` resolve outside of LVM.
-        push_unique(
-            &mut system_paths,
-            config::lvm_home_cached().join(config::BIN_DIR),
-        );
-        if let Some(global) = language.global_current_version()? {
-            push_unique(
-                &mut system_paths,
-                language.version_bin_dir(&language.version_dir(&global)),
-            );
-            for dir in language.env_extra_paths_for(&global) {
-                push_unique(&mut system_paths, dir);
-            }
-        }
-    }
-    lines.extend(shell.strip_paths(&system_paths));
-    // Drop any pre-existing duplicate copies of the entries we are about to
-    // prepend (for example a PATH inherited from a shell that used the old
-    // `~/.lvm/bin` setup).
-    lines.extend(shell.strip_paths(&path_dirs));
-    lines.extend(shell.set_path_prefix(&path_dirs));
+    // Every entry lvm injects lives inside the LVM home, so a single pass
+    // reclaims the previous activation (whatever version or layout it used)
+    // and keeps `system` mode working without a separate strip list.
+    lines.extend(shell.strip_managed_paths(config::lvm_home_cached()));
+    lines.extend(shell.prepend_paths(&path_dirs));
+    lines.push(shell.set("LVM_INIT", "1"));
 
     println!("{}", lines.join("\n"));
     Ok(())

@@ -51,7 +51,7 @@ fn command(temp: &TempDir, cwd: &Path) -> Command {
         .env_remove("LVM_NODE_VERSION")
         .env_remove("LVM_JAVA_VERSION")
         .env_remove("LVM_BASE_INIT")
-        .env_remove("LVM_PATH_PREFIX");
+        .env_remove("LVM_INIT");
     command
 }
 
@@ -98,10 +98,7 @@ fn use_reset_clears_project_overrides() {
     assert!(out.contains("unset LVM_NODE_VERSION"), "{out}");
     // Reset falls back to the global environment, keeping the legacy bin
     // directory as the last PATH entry.
-    let bin_prefix = format!(
-        "export LVM_PATH_PREFIX='{}:",
-        lvm_home(&temp).join("bin").display()
-    );
+    let bin_prefix = format!("export PATH='{}:", lvm_home(&temp).join("bin").display());
     assert!(out.contains(&bin_prefix), "{out}");
 }
 
@@ -277,11 +274,14 @@ fn use_shell_system_override_removes_lvm_bin_from_path() {
 
     let out = stdout(&output);
     assert!(out.contains("export LVM_NODE_VERSION='system'"), "{out}");
-    let legacy_bin = lvm_home(&temp).join("bin");
+    // `system` relies on the generic reclaim of every entry inside LVM_HOME,
+    // so the legacy bin directory is covered without a dedicated strip list.
+    let home = lvm_home(&temp);
     assert!(
-        out.contains(&format!("'{}'", legacy_bin.display())),
-        "system must strip legacy bin: {out}"
+        out.contains(&format!("home='{}'", home.display())),
+        "system must reclaim every LVM path, including legacy bin: {out}"
     );
+    assert!(!out.contains(&format!("export PATH='{}", home.join("bin").display())))
 }
 
 #[test]
@@ -334,7 +334,7 @@ echo "head=${{PATH%%:*}}"
         .env("XDG_DATA_HOME", temp.path())
         .env("HOME", temp.path())
         .env("USERPROFILE", temp.path())
-        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_INIT")
         .env_remove("LVM_BASE_INIT")
         .env_remove("LVM_NODE_VERSION")
         .output()
@@ -416,7 +416,7 @@ echo "after=${{LVM_NODE_VERSION-<unset>}}"
         .env("XDG_DATA_HOME", temp.path())
         .env("HOME", temp.path())
         .env("USERPROFILE", temp.path())
-        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_INIT")
         .env_remove("LVM_BASE_INIT")
         .env_remove("LVM_NODE_VERSION")
         .output()
@@ -468,7 +468,7 @@ echo "has-java-snapshot=${{LVM_BASE_JAVA_HOME-<unset>}}"
         .env("XDG_DATA_HOME", temp.path())
         .env("HOME", temp.path())
         .env("USERPROFILE", temp.path())
-        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_INIT")
         .env_remove("LVM_BASE_INIT")
         .env_remove("LVM_NODE_VERSION")
         .output()
@@ -539,7 +539,7 @@ __lvm_auto
         .env("XDG_DATA_HOME", temp.path())
         .env("HOME", temp.path())
         .env("USERPROFILE", temp.path())
-        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_INIT")
         .env_remove("LVM_BASE_INIT")
         .env_remove("LVM_NODE_VERSION")
         .env_remove("LVM_ACTIVE_MESSAGE")
