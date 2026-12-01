@@ -2,6 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use lvm::language::Language;
+use lvm::language::node::NodeLanguage;
 use tempfile::TempDir;
 
 fn lvm_bin() -> &'static str {
@@ -12,8 +14,25 @@ fn lvm_home(temp: &TempDir) -> PathBuf {
     temp.path().join("lvm")
 }
 
+fn version_path(temp: &TempDir, language: &str, version_dir: &str) -> PathBuf {
+    lvm_home(temp).join(language).join(version_dir)
+}
+
+/// Directory holding the executables of a fake install, mirroring the real
+/// archive layout (Node.js keeps `node.exe` at the version root on Windows).
+fn fake_bin_dir(temp: &TempDir, language: &str, version_dir: &str) -> PathBuf {
+    let base = version_path(temp, language, version_dir);
+    match language {
+        "node" => match NodeLanguage.bin_subdir() {
+            "" => base,
+            sub => base.join(sub),
+        },
+        _ => base.join("bin"),
+    }
+}
+
 fn write_fake_version(temp: &TempDir, language: &str, version_dir: &str, exe: &str) {
-    let dir = lvm_home(temp).join(language).join(version_dir).join("bin");
+    let dir = fake_bin_dir(temp, language, version_dir);
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join(format!("{exe}{}", std::env::consts::EXE_SUFFIX)),
@@ -61,7 +80,8 @@ fn use_shell_exports_project_version_without_touching_global_symlinks() {
 
     let out = stdout(&output);
     assert!(out.contains("export LVM_NODE_VERSION='20.0.0'"), "{out}");
-    assert!(out.contains("v20.0.0/bin"), "{out}");
+    let bin_dir = fake_bin_dir(&temp, "node", "v20.0.0");
+    assert!(out.contains(&bin_dir.display().to_string()), "{out}");
     assert!(!lvm_home(&temp).join("current").join("node").exists());
 }
 
@@ -142,8 +162,11 @@ fn use_shell_exports_language_home_variables() {
 
     let out = stdout(&output);
     assert!(out.contains("export LVM_JAVA_VERSION='17.0.0'"), "{out}");
-    assert!(out.contains("export JAVA_HOME='"), "{out}");
-    assert!(out.contains("java/17.0.0"), "{out}");
+    let java_home = version_path(&temp, "java", "17.0.0");
+    assert!(
+        out.contains(&format!("export JAVA_HOME='{}'", java_home.display())),
+        "{out}"
+    );
 }
 
 #[test]
@@ -186,8 +209,9 @@ fn use_shell_does_not_clobber_shared_pub_cache() {
     );
 
     let out = stdout(&output);
+    let pub_cache = version_path(&temp, "dart", "3.0.0").join("pub-cache");
     assert!(
-        out.contains("export PUB_CACHE='") && out.contains("dart/3.0.0/pub-cache"),
+        out.contains(&format!("export PUB_CACHE='{}'", pub_cache.display())),
         "{out}"
     );
     assert!(
@@ -879,7 +903,14 @@ fn generated_scripts_parse_in_their_shell() {
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join(".lvmrc"), "node=20.0.0\n").unwrap();
 
-    for shell in ["bash", "zsh", "fish", "powershell"] {
+    // `lvm hook` only exists for PowerShell on Windows.
+    let shells: &[&str] = if cfg!(windows) {
+        &["powershell"]
+    } else {
+        &["bash", "zsh", "fish", "powershell"]
+    };
+
+    for &shell in shells {
         let hook = run(&temp, &project, &["hook", "--shell", shell]);
         assert!(hook.status.success(), "{shell} hook failed");
         check_script_parses(shell, "hook", &stdout(&hook));
@@ -893,13 +924,16 @@ fn generated_scripts_parse_in_their_shell() {
         check_script_parses(shell, "reset", &stdout(&reset));
     }
 
-    // The auto-detecting hook and `lvm env` emit POSIX shell code.
-    for shell in ["bash", "zsh"] {
-        check_script_parses(
-            shell,
-            "auto hook",
-            &stdout(&run(&temp, &project, &["hook"])),
-        );
-        check_script_parses(shell, "env", &stdout(&run(&temp, &project, &["env"])));
+    // The auto-detecting hook and `lvm env` emit POSIX shell code; on Windows
+    // `lvm env` prints cmd.exe syntax and the auto hook is unsupported.
+    if !cfg!(windows) {
+        for shell in ["bash", "zsh"] {
+            check_script_parses(
+                shell,
+                "auto hook",
+                &stdout(&run(&temp, &project, &["hook"])),
+            );
+            check_script_parses(shell, "env", &stdout(&run(&temp, &project, &["env"])));
+        }
     }
 }
