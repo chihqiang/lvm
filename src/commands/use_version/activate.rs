@@ -159,6 +159,23 @@ pub(crate) fn use_shell(
         }
     }
 
+    // Human-readable summary consumed by the shell hook so entering a project
+    // can report which versions were activated. Only re-announced by the hook
+    // when the summary changes.
+    let mut applied: Vec<String> = Vec::new();
+    for &name in &names {
+        match planned.get(name) {
+            Some(Planned::Version(version)) => applied.push(format!("{name} {version}")),
+            Some(Planned::System) => applied.push(format!("{name} system")),
+            Some(Planned::Fallback) | None => {}
+        }
+    }
+    if applied.is_empty() {
+        lines.push(shell.unset("LVM_ACTIVE_MESSAGE"));
+    } else {
+        lines.push(shell.set("LVM_ACTIVE_MESSAGE", &applied.join(", ")));
+    }
+
     let mut path_dirs = Vec::new();
     for &name in &names {
         let Some(language) = registry.get(name) else {

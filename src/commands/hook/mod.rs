@@ -13,16 +13,20 @@ fn lvm_auto_function() -> String {
 }
 
 const POSIX_AUTO: &str = r#"__lvm_auto() {
-    local dir="$PWD" parent out
+    local dir="$PWD" parent out prev
     local __lvm_shell=__SHELL_DEFAULT__
     if [ -n "${ZSH_VERSION-}" ]; then __lvm_shell=zsh; fi
     if [ -n "${BASH_VERSION-}" ]; then __lvm_shell=bash; fi
     while [ -n "$dir" ]; do
         if [ -f "$dir/__LVMRC__" ] || [ -f "$dir/__NVM__" ]; then
-            out="$(__BIN__ use --no-default --skip-install --shell "$__lvm_shell" 2>/dev/null)" && {
+            prev="${LVM_ACTIVE_MESSAGE-}"
+            if out="$(__BIN__ use --no-default --skip-install --shell "$__lvm_shell" 2>/dev/null)" && [ -n "$out" ]; then
                 eval "$out"
+                if [ -n "${LVM_ACTIVE_MESSAGE-}" ] && [ "${LVM_ACTIVE_MESSAGE-}" != "$prev" ]; then
+                    printf 'lvm: %s\n' "$LVM_ACTIVE_MESSAGE" >&2
+                fi
                 export LVM_ACTIVE_DIR="$dir"
-            }
+            fi
             return
         fi
         parent="$(dirname "$dir")"
@@ -47,9 +51,15 @@ const FISH_AUTO: &str = r#"function __lvm_auto --on-variable PWD --description "
     set -l dir "$PWD"
     while test -n "$dir"
         if test -f "$dir/__LVMRC__"; or test -f "$dir/__NVM__"
+            set -l prev "$LVM_ACTIVE_MESSAGE"
             set -l out (__BIN__ use --no-default --skip-install --shell fish 2>/dev/null | string collect)
             if test (count $out) -gt 0; and test -n "$out"
                 eval $out
+                if set -q LVM_ACTIVE_MESSAGE; and test -n "$LVM_ACTIVE_MESSAGE"
+                    if test "$LVM_ACTIVE_MESSAGE" != "$prev"
+                        echo "lvm: $LVM_ACTIVE_MESSAGE" >&2
+                    end
+                end
                 set -gx LVM_ACTIVE_DIR "$dir"
             end
             return
@@ -84,9 +94,13 @@ function global:prompt {
     while ($null -ne $dir) {
         if ((Test-Path (Join-Path $dir '__LVMRC__')) -or (Test-Path (Join-Path $dir '__NVM__'))) {
             $found = $dir
+            $prev = $env:LVM_ACTIVE_MESSAGE
             $out = & __BIN__ use --no-default --skip-install --shell powershell 2>$null
             if ($LASTEXITCODE -eq 0) {
                 if ($out) { Invoke-Expression ($out -join "`n") }
+                if ($env:LVM_ACTIVE_MESSAGE -and $env:LVM_ACTIVE_MESSAGE -ne $prev) {
+                    [Console]::Error.WriteLine("lvm: $($env:LVM_ACTIVE_MESSAGE)")
+                }
                 $env:LVM_ACTIVE_DIR = $dir.Path
             }
             break

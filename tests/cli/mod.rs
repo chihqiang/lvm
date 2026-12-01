@@ -506,3 +506,75 @@ fn env_skips_languages_that_are_not_installed() {
         assert!(!out.contains(var), "{var} must not appear: {out}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn hook_announces_switched_version_once() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=20.0.0\n").unwrap();
+
+    let lvm = lvm_bin();
+    let script = format!(
+        r#"
+export PATH="/usr/bin:/bin"
+eval "$("{lvm}" hook --shell bash)"
+cd "{project}"
+__lvm_auto
+__lvm_auto
+cd "{plain}"
+__lvm_auto
+cd "{project}"
+__lvm_auto
+"#,
+        project = project.display(),
+        plain = temp.path().display(),
+    );
+
+    let output = Command::new("bash")
+        .args(["--noprofile", "--norc", "-c", &script])
+        .current_dir(temp.path())
+        .env("XDG_DATA_HOME", temp.path())
+        .env("HOME", temp.path())
+        .env("USERPROFILE", temp.path())
+        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_BASE_INIT")
+        .env_remove("LVM_NODE_VERSION")
+        .env_remove("LVM_ACTIVE_MESSAGE")
+        .env_remove("LVM_ACTIVE_DIR")
+        .output()
+        .unwrap();
+
+    let err = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        output.status.success(),
+        "stderr: {err}\nstdout: {}",
+        stdout(&output)
+    );
+    // One message per project entry: entering, prompt, leaving, re-entering.
+    assert_eq!(
+        err.matches("lvm: node 20.0.0").count(),
+        2,
+        "expected one notice per entry: {err}"
+    );
+}
+
+#[test]
+fn use_shell_exports_active_message() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=20.0.0\n").unwrap();
+
+    let output = run(&temp, &project, &["use", "--shell", "bash"]);
+    assert!(output.status.success());
+
+    assert!(
+        stdout(&output).contains("export LVM_ACTIVE_MESSAGE='node 20.0.0'"),
+        "{}",
+        stdout(&output)
+    );
+}
