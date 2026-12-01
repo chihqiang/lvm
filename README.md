@@ -312,17 +312,6 @@ lvm install node 22 --reinstall-packages-from=20.14.0
 
 This lists global packages from the old version and installs them on the new one (skips `npm`, `corepack`).
 
-### `default-packages` — Auto-installed global packages (Node.js only)
-
-Write one package per line in `~/.lvm/default-packages` (supports `#` comments). Use `package@version` to pin a specific version for compatibility:
-
-```text
-# Auto-installed after each Node.js installation
-pnpm@8.15.9
-typescript
-eslint
-```
-
 ## Features
 
 - **Multi-language**: Node.js, Go, Java, Python, Dart, Flutter, Kotlin, and Rust — plugin-based architecture for easy extension
@@ -464,8 +453,7 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc auto-switch hook
 │       │   └── bin/
 │       └── ...
 ├── cache/                # Version list cache
-├── downloads/            # Download cache (installation archives)
-└── default-packages      # Node.js auto-install list
+└── downloads/            # Download cache (installation archives)
 ```
 
 On Windows, official Node.js zip archives unpack with `node.exe`, `npm.cmd` and `npx.cmd` at the root of the version directory instead of in `bin/`; lvm detects both layouts automatically.

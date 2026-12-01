@@ -6,14 +6,14 @@ mod version;
 use std::collections::HashMap;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 
 use super::Language;
 use crate::config as lvm_config;
 use crate::core::http::get_url;
 use crate::language;
 
-pub(crate) use config::{default_packages_filename, node_mirror};
+pub(crate) use config::node_mirror;
 pub use nvmrc::{read_nvmrc, resolve_nvmrc_version};
 pub use version::version_from_tarball_name;
 
@@ -173,14 +173,6 @@ impl Language for NodeLanguage {
             _ => Ok(None),
         }
     }
-
-    fn post_install(&self, version: &str) -> Result<()> {
-        let version_dir = self.version_dir(version);
-        let npm_path = self
-            .version_bin_dir(&version_dir)
-            .join(config::npm_executable_name());
-        install_default_packages(&npm_path)
-    }
 }
 
 pub(crate) fn fetch_checksums(mirror_url: &str, version: &str) -> Result<HashMap<String, String>> {
@@ -200,43 +192,4 @@ pub(crate) fn fetch_checksums(mirror_url: &str, version: &str) -> Result<HashMap
         }
     }
     Ok(map)
-}
-
-fn install_default_packages(npm_path: &Path) -> Result<()> {
-    let packages_file = lvm_config::lvm_home()?.join(default_packages_filename());
-    if !packages_file.exists() {
-        return Ok(());
-    }
-
-    let content =
-        std::fs::read_to_string(&packages_file).context("Failed to read default-packages")?;
-
-    let packages: Vec<&str> = content
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .collect();
-
-    if packages.is_empty() {
-        return Ok(());
-    }
-
-    language::report("Installing default packages...");
-    let output = std::process::Command::new(npm_path)
-        .args(["install", "-g", "--quiet"])
-        .args(&packages)
-        .output()
-        .context("Failed to install default packages")?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stderr = stderr.trim();
-        if stderr.is_empty() {
-            bail!("Failed to install some default packages");
-        }
-        bail!("Failed to install some default packages:\n{stderr}");
-    }
-
-    language::report("Default packages installed");
-    Ok(())
 }

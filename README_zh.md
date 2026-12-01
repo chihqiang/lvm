@@ -312,17 +312,6 @@ lvm install node 22 --reinstall-packages-from=20.14.0
 
 该命令列出旧版本的全局包，在新版本上重新安装（跳过 `npm`、`corepack`）。
 
-### `default-packages` — 安装后自动安装的全局包（仅 Node.js）
-
-在 `~/.lvm/default-packages` 中每行写一个包名（支持 `#` 注释）。使用 `package@version` 可以锁定版本以确保兼容性：
-
-```text
-# 每次安装 Node.js 后自动安装
-pnpm@8.15.9
-typescript
-eslint
-```
-
 ## Features
 
 - **多语言**：Node.js、Go、Java、Python、Dart、Flutter、Kotlin、Rust，插件式架构易于扩展
@@ -465,8 +454,7 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 │       │   └── bin/
 │       └── ...
 ├── cache/                # 版本列表缓存
-├── downloads/            # 下载缓存（安装包归档文件）
-└── default-packages      # Node.js 自动安装列表
+└── downloads/            # 下载缓存（安装包归档文件）
 ```
 
 在 Windows 上，官方 Node.js zip 包会把 `node.exe`、`npm.cmd`、`npx.cmd` 解压到版本目录根目录而非 `bin/` 子目录；lvm 会自动识别这两种布局。

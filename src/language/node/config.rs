@@ -26,10 +26,6 @@ pub(crate) fn tarball_prefix() -> &'static str {
     "node-v"
 }
 
-pub(crate) fn default_packages_filename() -> &'static str {
-    "default-packages"
-}
-
 fn os_name(system_os: &str) -> &str {
     match system_os {
         "macos" => "darwin",
