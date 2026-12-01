@@ -41,7 +41,14 @@ eval "$(lvm env)"
 eval "$(lvm hook)"
 ```
 
-`lvm env` sets up `LVM_HOME`, adds `~/.lvm/bin` to PATH, and outputs language-specific environment variables (e.g. `GOPATH`, `JAVA_HOME`, `FLUTTER_HOME`) — only for languages that have an active version installed. `lvm hook` enables automatic version switching when entering a directory (when the directory contains `.lvmrc` or `.nvmrc` files).
+```fish
+# ~/.config/fish/config.fish
+lvm hook --shell fish | source
+```
+
+`lvm env` sets up `LVM_HOME`, adds each language's `current` binary directory to PATH, and outputs language-specific environment variables (e.g. `GOPATH`, `JAVA_HOME`, `FLUTTER_HOME`) — only for languages that have an active global version. It also snapshots the original environment so project overrides can be undone. `lvm hook` enables automatic **project-level** switching when entering a directory (when the directory contains `.lvmrc` or `.nvmrc` files). Project switching only changes the current shell's environment; it never modifies the global `current` symlink, so different terminals can use different versions at the same time.
+
+`lvm hook` initialises the global PATH and environment variables itself, so `lvm env` is optional (it is still useful for `LVM_HOME` and for shells where the hook is not loaded).
 
 ## Quick Start
 
@@ -63,7 +70,7 @@ lvm list node
 
 # Switch version
 lvm use node 22
-lvm use node                  # Without version: .lvmrc → .nvmrc → default alias → latest
+lvm use node                  # Without version: .lvmrc → .nvmrc → latest
 
 # Switch and write .lvmrc (project-level lock)
 lvm use node 22 --save
@@ -217,21 +224,17 @@ lvm current rust
 
 | Command | Description |
 | --------- | ------------- |
-| `lvm install [language] [version]` | Install a version. Without arguments, installs all from `.lvmrc`; falls back to per-language RC files (`.nvmrc` for Node) if no `.lvmrc`. Supports `--lts`, `--save`, `--no-default`, `--offline`, `--reinstall-packages-from` |
+| `lvm install [language] [version]` | Install a version. Without arguments, installs all from `.lvmrc`; falls back to per-language RC files (`.nvmrc` for Node) if no `.lvmrc`. Supports `--lts`, `--save`, `--offline` |
 | `lvm uninstall <language> <version>` | Uninstall a version |
-| `lvm use [language] [version]` | Switch to a version. Without version, resolves via `.lvmrc` → RC file (`.nvmrc` for Node) → default alias → latest. Supports `--save`, `--no-default` |
-| `lvm list <language>` | List installed versions (marks current/default) |
+| `lvm use [language] [version]` | Switch the **global** version. Without version, resolves via `.lvmrc` → RC file (`.nvmrc` for Node) → latest. Supports `--save`. Use `--shell <bash\|zsh\|fish\|powershell>` to print shell activation code instead of changing global symlinks, and `--reset --shell <shell>` to clear project overrides |
+| `lvm list <language>` | List installed versions (marks the current one) |
 | `lvm list-remote <language>` | List installable versions. Supports `--lts` to filter LTS only |
 | `lvm current [language]` | Show the active version. Without language, shows all languages |
-| `lvm alias <language>` | List all aliases for a language |
-| `lvm alias <language> <name>` | Show the version for a specific alias |
-| `lvm alias <language> <name> <version>` | Set an alias (version supports semver, `system`, `lts/*`, semver ranges) |
-| `lvm unalias <language> <name>` | Delete an alias |
 | `lvm which <language> [version]` | Show the binary path for a version (defaults to current) |
 | `lvm env` | Output shell environment variable setup script (LVM_HOME, GOPATH, KOTLIN_HOME, FLUTTER_HOME, PUB_CACHE, PATH) |
 | `lvm env --shell <bash\|zsh\|fish>` | Output shell completion script |
 | `lvm hook [--shell bash\|zsh\|fish\|powershell]` | Output shell auto-switch hook (bash: `PROMPT_COMMAND`, zsh: `chpwd`, fish: `--on-variable PWD`, powershell: `prompt`) |
-| `lvm prune <language> [--keep N]` | Remove all but N newest versions (skips current/default). Default keep=3 |
+| `lvm prune <language> [--keep N]` | Remove all but N newest versions (skips the current one). Default keep=3 |
 | `lvm cache dir` | Show the download and cache directories |
 | `lvm cache clear` | Clear the download cache |
 | `lvm debug` | Show debug info (LVM_HOME, PATH, registered languages, current versions, etc.) |
@@ -264,9 +267,9 @@ Supports `#` comments and blank lines. Multiple languages can be specified in th
 
 **`.nvmrc` compatibility**: lvm also reads `.nvmrc` files. `.lvmrc` takes priority over `.nvmrc` — if both exist, `.lvmrc` is used. This ensures seamless migration from nvm/fnm — just keep your existing `.nvmrc` files.
 
-Run `lvm install` without arguments to install all versions declared in `.lvmrc` at once.
+Run `lvm install` without arguments to install all versions declared in `.lvmrc` at once. Entries pinned to `system` are skipped.
 
-lvm automatically switches all declared versions when entering the directory (requires `eval "$(lvm hook)"` in your shell config). `.nvmrc`-only projects are also supported for automatic switching.
+lvm automatically switches all declared versions when entering the directory (requires `eval "$(lvm hook)"` in your shell config; fish: `lvm hook --shell fish | source`). `.nvmrc`-only projects are also supported for automatic switching. Values may be exact or partial versions, `system`, or `lts/*` names.
 
 #### `.nvmrc` file format
 
@@ -283,42 +286,20 @@ lvm automatically switches all declared versions when entering the directory (re
 
 If `.lvmrc` and `.nvmrc` both exist, `.lvmrc` takes priority — `.nvmrc` is only used as a fallback.
 
+#### Global vs project-level versions
+
+- `lvm use node 26` (without `--shell`) performs a **global** switch: it updates the `current` symlink, which acts as the default version for new shells and tools that do not run the hook.
+- Project auto-switching (`.lvmrc`/`.nvmrc` + `lvm hook`) is **shell-local**. It exports `LVM_<LANG>_VERSION` (for example `LVM_NODE_VERSION`), the language's home variables (`JAVA_HOME`, `GOPATH`, `FLUTTER_HOME`, ...), and prepends that version's `bin` directory to `PATH`. It does **not** modify global symlinks, so two terminals can use two different versions at the same time.
+- `lvm current`, `lvm which`, and `lvm list` prefer the current shell's `LVM_<LANG>_VERSION` over the global symlink.
+- `lvm use --shell <shell>` prints the activation script (used internally by the hook). `lvm use --reset --shell <shell>` clears project overrides and falls back to the global versions.
+- `lvm env` snapshots the original values of managed environment variables so `lvm use --reset` can restore them when leaving a project.
+- Tools that do not run the shell hook (IDEs launched outside a terminal, GUI apps, cron) do not receive project overrides and use the global version. Launch them from a shell where the hook has run, or set `LVM_<LANG>_VERSION` in their environment.
+
 Use `--save` / `-w` to automatically write `.lvmrc` after install or switch:
 
 ```bash
 lvm install node 22 --save
 lvm use go 1.22 --save
-```
-
-### Aliases — Custom version names
-
-```bash
-lvm alias node default 22        # Set the default version
-lvm alias go stable 1.22.0       # Set an alias
-lvm alias node                   # List all aliases
-lvm alias node default           # View the default alias
-lvm unalias node stable          # Delete an alias
-```
-
-### `--reinstall-packages-from` — Migrate global packages (Node.js only)
-
-When upgrading Node.js versions, reinstall all global packages from a previous version:
-
-```bash
-lvm install node 22 --reinstall-packages-from=20.14.0
-```
-
-This lists global packages from the old version and installs them on the new one (skips `npm`, `corepack`).
-
-### `default-packages` — Auto-installed global packages (Node.js only)
-
-Write one package per line in `~/.lvm/default-packages` (supports `#` comments). Use `package@version` to pin a specific version for compatibility:
-
-```text
-# Auto-installed after each Node.js installation
-pnpm@8.15.9
-typescript
-eslint
 ```
 
 ## Features
@@ -399,8 +380,10 @@ eval "$(lvm env)"    # PATH and language-specific env vars
 eval "$(lvm hook)"   # .lvmrc / .nvmrc auto-switch hook
 ```
 
-- **`lvm env`**: Outputs `LVM_HOME`, `GOPATH` (Go), `FLUTTER_HOME` (Flutter), `KOTLIN_HOME` (Kotlin), and `PATH` environment variables. Only languages with an active version are included — no stale env vars for unused languages. `rustc` and `cargo` are also symlinked into `~/.lvm/bin/`. Windows outputs cmd.exe syntax.
-- **`lvm hook`**: Outputs auto-switch script. Defaults to detecting the current shell; use `--shell` to override. bash uses `PROMPT_COMMAND`, zsh uses the `chpwd` hook, fish uses `--on-variable PWD`, powershell overrides the `prompt` function — automatically runs `lvm use` when entering a directory containing `.lvmrc` or `.nvmrc`. Uses the actual binary path via `current_exe()` — works regardless of where `lvm` is installed. Not available on Windows (unless `--shell powershell` is explicitly given).
+- **`lvm env`**: Outputs `LVM_HOME`, each language's `current` binary directory, and language-specific variables (`GOPATH`, `FLUTTER_HOME`, `KOTLIN_HOME`, ...) for globally active languages. Only languages that are installed or globally active are included — never-installed languages contribute nothing, and their variables are never touched. It also snapshots the user's original environment so project overrides can be restored, and is safe to re-evaluate (no duplicate PATH entries). Windows outputs cmd.exe syntax. Optional: `lvm hook` initialises the same state on its own.
+- **`lvm hook`**: Outputs the auto-switch script. Defaults to detecting the current shell; use `--shell` to override. bash uses `PROMPT_COMMAND`, zsh uses the `chpwd` hook, fish uses `--on-variable PWD`, powershell overrides the `prompt` function. On entering a directory containing `.lvmrc` or `.nvmrc`, it evaluates `lvm use --shell ...`, which only changes the current shell's environment, and prints `lvm: node 15.14.0` (stderr) when the active set changes. On leaving the project it evaluates `lvm use --reset --shell ...` to restore the global versions. It never changes global symlinks. Uses the actual binary path via `current_exe()` — works regardless of where `lvm` is installed. Not available on Windows (unless `--shell powershell` is explicitly given).
+- **`lvm use --shell <bash|zsh|fish|powershell>`**: Prints shell activation code for project-level versions (`LVM_<LANG>_VERSION`, `PATH`, and language home variables). `system` removes LVM from `PATH` for that language, and `PATH` entries are replaced (never duplicated) on each switch. Add `--reset` to clear overrides.
+- **Shell state variables**: `LVM_<LANG>_VERSION` (project version), `LVM_ACTIVE_DIR` (project root detected by the hook), and `LVM_PATH_PREFIX` (injected PATH entries, used to restore the previous order).
 - **`lvm env --shell bash|zsh|fish`**: Outputs command completion scripts.
 - **Node.js**: npm global packages are installed to the corresponding version directory; not shared after switching versions.
 - **Go**: `GOPATH` is automatically set to `$LVM_HOME/current/go/packages` (symlink dynamically points to the current version). Binaries installed via `go install` are isolated from the system and other versions.
@@ -411,7 +394,7 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc auto-switch hook
 
 ```bash
 ~/.lvm/
-├── bin/                  # Global symlinks (added to PATH)
+├── bin/                  # Global binary symlinks (run via current/ PATH entries)
 │   ├── node     -> current/node/bin/node
 │   ├── go       -> current/go/bin/go
 │   ├── java     -> current/java/bin/java
@@ -459,14 +442,8 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc auto-switch hook
 │       ├── cargo/
 │       │   └── bin/
 │       └── ...
-├── aliases/              # Alias configuration
-│   ├── node/
-│   │   └── default -> 22
-│   └── go/
-│       └── stable -> 1.22.0
 ├── cache/                # Version list cache
-├── downloads/            # Download cache (installation archives)
-└── default-packages      # Node.js auto-install list
+└── downloads/            # Download cache (installation archives)
 ```
 
 On Windows, official Node.js zip archives unpack with `node.exe`, `npm.cmd` and `npx.cmd` at the root of the version directory instead of in `bin/`; lvm detects both layouts automatically.

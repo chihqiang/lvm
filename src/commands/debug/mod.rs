@@ -30,17 +30,27 @@ pub(crate) fn debug(registry: &LanguageRegistry) {
                 Ok(None) => String::new(),
                 Err(ref e) => format!("<error: {e}>"),
             };
-            println!("  {name}: current={cur}");
+            let global = match lang.global_current_version() {
+                Ok(Some(v)) => v,
+                Ok(None) => String::new(),
+                Err(ref e) => format!("<error: {e}>"),
+            };
+            println!("  {name}: current={cur} global={global}");
         }
     }
     println!();
 
     // Check PATH for conflicts
     let bin_path = home.join(config::BIN_DIR);
+    let current_root = home.join(config::CURRENT_DIR);
     println!("PATH entries:");
     if let Some(paths) = std::env::var_os("PATH") {
         for p in std::env::split_paths(&paths) {
-            let marker = if p == bin_path { " ← lvm" } else { "" };
+            let marker = if p == bin_path || p.starts_with(&current_root) {
+                " ← lvm"
+            } else {
+                ""
+            };
             let conflicts: Vec<String> = registry
                 .list_names()
                 .iter()

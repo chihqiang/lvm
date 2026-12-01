@@ -70,7 +70,7 @@ pub fn write_current_versions_to_lvmrc(
     let mut count = 0;
     for (lang, _) in plans {
         if let Some(language) = registry.get(lang)
-            && let Some(cur) = language.current_version()?
+            && let Some(cur) = language.global_current_version()?
         {
             lvmrc::write_lvmrc(lang, &cur)?;
             count += 1;

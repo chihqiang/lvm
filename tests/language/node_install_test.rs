@@ -91,16 +91,3 @@ fn empty_bin_subdir_resolves_to_version_root() {
 
     assert!(RootBinLanguage.is_installed(&version_dir));
 }
-
-#[test]
-fn npm_executable_matches_archive_layout() {
-    let npm = NodeLanguage
-        .package_manager_executable()
-        .expect("node provides a package manager");
-
-    if cfg!(windows) {
-        assert_eq!(npm, "npm.cmd");
-    } else {
-        assert_eq!(npm, "npm");
-    }
-}

@@ -3,8 +3,7 @@ name: Check
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,3 +45,18 @@ jobs:
 
       - name: Test
         run: cargo test --all-targets
+
+      - name: Install the latest Node.js and run it
+        shell: bash
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/lvm-data
+          LVM_BIN: ${{ github.workspace }}/target/debug/lvm${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          set -euo pipefail
+          "$LVM_BIN" install node
+          current="$("$LVM_BIN" current node)"
+          echo "$current"
+          grep -Eq '\(current\)' <<<"$current"
+          grep -Eq 'v[0-9]+\.[0-9]+\.[0-9]+' <<<"$current"
+          "$LVM_BIN" list node
+          "$("$LVM_BIN" which node)" --version

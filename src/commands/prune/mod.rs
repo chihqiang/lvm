@@ -1,4 +1,3 @@
-use lvm::core::alias;
 use lvm::language::{self, LanguageRegistry};
 
 use crate::commands::{flush, get_language, output};
@@ -17,13 +16,13 @@ pub(crate) fn prune(registry: &LanguageRegistry, language: &str, keep: usize) ->
     versions.reverse();
 
     let current = p.current_version()?;
-    let default = alias::get_default_version(language)?;
+    let global_current = p.global_current_version()?;
 
     let to_remove: Vec<&str> = versions
         .iter()
         .skip(keep)
         .map(String::as_str)
-        .filter(|v| current.as_deref() != Some(*v) && default.as_deref() != Some(*v))
+        .filter(|v| current.as_deref() != Some(*v) && global_current.as_deref() != Some(*v))
         .collect();
 
     if to_remove.is_empty() {

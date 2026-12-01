@@ -134,8 +134,8 @@ impl Language for RustLanguage {
         vec![bin_home.join(format!("cargo{exe}"))]
     }
 
-    fn env_extra_paths(&self) -> Vec<std::path::PathBuf> {
-        vec![self.current_link().join(lvm_config::BIN_DIR)]
+    fn env_extra_paths_at(&self, root: &std::path::Path) -> Vec<std::path::PathBuf> {
+        vec![root.join(lvm_config::BIN_DIR)]
     }
 
     fn list_remote_versions(&self) -> Result<Vec<String>> {

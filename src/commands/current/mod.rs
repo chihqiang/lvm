@@ -1,3 +1,4 @@
+use lvm::core::config;
 use lvm::language::LanguageRegistry;
 
 use crate::commands::{get_language, output};
@@ -7,6 +8,22 @@ use anyhow::Result;
 pub(crate) fn current(registry: &LanguageRegistry, language: &str) -> Result<()> {
     let lang = get_language(registry, language)?;
     let prefix = lang.version_prefix();
+
+    // Distinguish project-level overrides from the global symlink so the
+    // output matches what the current shell actually resolves.
+    if let Ok(raw) = std::env::var(lang.version_env_var()) {
+        let raw = raw.trim();
+        if raw == config::SYSTEM_VERSION_KEYWORD {
+            output::info(format!("{language}: system (project)"));
+            return Ok(());
+        }
+        if !raw.is_empty() {
+            let ver = lang.strip_version_prefix(raw);
+            output::info(format!("{language}: {prefix}{ver} (project)"));
+            return Ok(());
+        }
+    }
+
     match lang.current_version()? {
         Some(ver) => output::info(format!("{language}: {prefix}{ver} (current)")),
         None => output::info(format!("No active version for {language}")),

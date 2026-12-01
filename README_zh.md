@@ -41,7 +41,14 @@ eval "$(lvm env)"
 eval "$(lvm hook)"
 ```
 
-`lvm env` 设置 `LVM_HOME`、将 `~/.lvm/bin` 加入 PATH，并输出各语言的环境变量（如 `GOPATH`、`JAVA_HOME`、`FLUTTER_HOME`）——仅对已激活版本的语言生效。`lvm hook` 启用进入目录时自动切换版本（当目录包含 `.lvmrc` 或 `.nvmrc` 时）。
+```fish
+# ~/.config/fish/config.fish
+lvm hook --shell fish | source
+```
+
+`lvm env` 设置 `LVM_HOME`、将各语言的 `current` 二进制目录加入 PATH，并输出各语言的环境变量（如 `GOPATH`、`JAVA_HOME`、`FLUTTER_HOME`）——仅对存在全局激活版本的语言生效，同时记录原始环境值以便项目切换后恢复。`lvm hook` 启用进入目录时的**项目级**自动切换（当目录包含 `.lvmrc` 或 `.nvmrc` 时）。项目级切换只修改当前 shell 的环境变量，不会改动全局 `current` 软链接，因此不同终端可以同时使用不同版本。
+
+`lvm hook` 自身也会初始化全局 PATH 与环境变量，因此 `lvm env` 是可选的（主要用于 `LVM_HOME` 以及无法加载 hook 的场景）。
 
 ## Quick Start
 
@@ -217,21 +224,17 @@ lvm current rust
 
 | Command | Description |
 | ------- | ----------- |
-| `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--no-default`、`--offline`、`--reinstall-packages-from` |
+| `lvm install [language] [version]` | 安装指定版本。省略参数则安装 `.lvmrc` 中所有语言，无 `.lvmrc` 时回退到各语言的 RC 文件（Node 为 `.nvmrc`）。支持 `--lts`、`--save`、`--offline` |
 | `lvm uninstall <language> <version>` | 卸载已安装版本 |
-| `lvm use [language] [version]` | 切换当前版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 默认别名 → 最新版查找。支持 `--save`、`--no-default` |
-| `lvm list <language>` | 列出已安装版本（标记 current/default） |
+| `lvm use [language] [version]` | 切换**全局**版本，不指定 version 时按 `.lvmrc` → RC 文件（Node 为 `.nvmrc`）→ 最新版查找。支持 `--save`。使用 `--shell <bash\|zsh\|fish\|powershell>` 只输出 shell 激活代码而不改全局软链接，`--reset --shell <shell>` 清理项目级覆盖 |
+| `lvm list <language>` | 列出已安装版本（标记 current） |
 | `lvm list-remote <language>` | 列出可安装版本，支持 `--lts` 过滤仅 LTS |
 | `lvm current [language]` | 显示当前使用版本，不指定 language 显示所有语言 |
-| `lvm alias <language>` | 列出该语言所有别名 |
-| `lvm alias <language> <name>` | 查看指定别名对应的版本 |
-| `lvm alias <language> <name> <version>` | 设置别名（version 支持 semver、`system`、`lts/*`、semver 范围） |
-| `lvm unalias <language> <name>` | 删除别名 |
 | `lvm which <language> [version]` | 显示指定版本二进制路径（默认当前） |
 | `lvm env` | 输出 shell 环境变量设置脚本（LVM_HOME、GOPATH、KOTLIN_HOME、FLUTTER_HOME、PUB_CACHE、PATH） |
 | `lvm env --shell <bash\|zsh\|fish>` | 输出对应 shell 的补全脚本 |
 | `lvm hook [--shell bash\|zsh\|fish\|powershell]` | 输出 shell 自动切换 hook（bash: `PROMPT_COMMAND`，zsh: `chpwd`，fish: `--on-variable PWD`，powershell: `prompt`） |
-| `lvm prune <language> [--keep N]` | 删除旧版本，保留最新的 N 个（跳过 current/default）。默认 keep=3 |
+| `lvm prune <language> [--keep N]` | 删除旧版本，保留最新的 N 个（跳过 current）。默认 keep=3 |
 | `lvm cache dir` | 显示下载缓存和版本列表缓存目录 |
 | `lvm cache clear` | 清空下载缓存 |
 | `lvm debug` | 显示调试信息（LVM_HOME、PATH、已注册语言、当前版本等） |
@@ -264,9 +267,9 @@ go=1.22.3
 
 **`.nvmrc` 兼容**：lvm 也会读取 `.nvmrc` 文件。`.lvmrc` 优先级高于 `.nvmrc`——两者同时存在时优先使用 `.lvmrc`。这意味着从 nvm/fnm 迁移无需额外配置——保留你的 `.nvmrc` 即可。
 
-执行 `lvm install`（不传参数）会一次安装 `.lvmrc` 中声明的所有版本。
+执行 `lvm install`（不传参数）会一次安装 `.lvmrc` 中声明的所有版本，`system` 条目会被跳过。
 
-lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`）自动切换所有声明的版本。仅含 `.nvmrc` 的项目也同样支持自动切换。
+lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 `lvm hook --shell fish | source`）自动切换所有声明的版本。仅含 `.nvmrc` 的项目也同样支持自动切换。值可以是精确/部分版本、`system` 或 `lts/*` 名称。
 
 #### `.nvmrc` 文件格式
 
@@ -283,42 +286,20 @@ lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`）自动切
 
 若 `.lvmrc` 与 `.nvmrc` 同时存在， `.lvmrc` 优先—— `.nvmrc` 仅作为回退。
 
+#### 全局版本与项目级版本
+
+- `lvm use node 26`（不带 `--shell`）是**全局**切换：更新 `current` 软链接，它即新开 shell、未运行 hook 工具所使用的默认版本。
+- 项目自动切换（`.lvmrc`/`.nvmrc` + `lvm hook`）只在**当前 shell 内生效**：导出 `LVM_<LANG>_VERSION`（例如 `LVM_NODE_VERSION`）、语言对应的 HOME/GOPATH/PUB_CACHE 变量，并把该版本的 `bin` 目录前置到 `PATH`。它**不会**修改全局软链接，因此两个终端可以同时使用不同版本。
+- `lvm current`、`lvm which`、`lvm list` 会优先读取当前 shell 的 `LVM_<LANG>_VERSION`，其次才是全局软链接。
+- `lvm use --shell <shell>` 输出激活脚本（hook 内部使用）；`lvm use --reset --shell <shell>` 清理项目级覆盖并回退到全局版本。
+- `lvm env` 会记录被管理环境变量的原始值，便于离开项目时恢复。
+- 不经过 shell hook 的工具（从桌面图标启动的 IDE、GUI 程序、cron）不会获得项目级覆盖，而是使用全局版本。请从已运行 hook 的 shell 中启动它们，或在其环境变量中手动设置 `LVM_<LANG>_VERSION`。
+
 使用 `--save` / `-w` 可在安装或切换后自动写入：
 
 ```bash
 lvm install node 22 --save
 lvm use go 1.22 --save
-```
-
-### Aliases — 自定义版本名
-
-```bash
-lvm alias node default 22        # 设置默认版本
-lvm alias go stable 1.22.0       # 设置别名
-lvm alias node                   # 列出所有别名
-lvm alias node default           # 查看 default 别名
-lvm unalias node stable          # 删除别名
-```
-
-### `--reinstall-packages-from` — 迁移全局包（仅 Node.js）
-
-升级 Node.js 版本时，从旧版本迁移所有全局包：
-
-```bash
-lvm install node 22 --reinstall-packages-from=20.14.0
-```
-
-该命令列出旧版本的全局包，在新版本上重新安装（跳过 `npm`、`corepack`）。
-
-### `default-packages` — 安装后自动安装的全局包（仅 Node.js）
-
-在 `~/.lvm/default-packages` 中每行写一个包名（支持 `#` 注释）。使用 `package@version` 可以锁定版本以确保兼容性：
-
-```text
-# 每次安装 Node.js 后自动安装
-pnpm@8.15.9
-typescript
-eslint
 ```
 
 ## Features
@@ -399,8 +380,10 @@ eval "$(lvm env)"    # PATH 和各语言环境变量
 eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 ```
 
-- **`lvm env`**：输出 `LVM_HOME`、`GOPATH`（Go）、`FLUTTER_HOME`（Flutter）、`KOTLIN_HOME`（Kotlin）、`PATH` 环境变量。仅包含已激活版本的语言——不会为未使用的语言输出无用的环境变量。`rustc` 和 `cargo` 也会链接到 `~/.lvm/bin/`。Windows 输出 cmd.exe 语法。
-- **`lvm hook`**：输出自动切换脚本。默认自动检测当前 shell，可用 `--shell` 指定。bash 通过 `PROMPT_COMMAND`，zsh 通过 `chpwd` 钩子，fish 使用 `--on-variable PWD`，powershell 覆写 `prompt` 函数，进入含 `.lvmrc` 或 `.nvmrc` 的目录时自动执行 `lvm use`。使用 `current_exe()` 获取实际的二进制路径，无论 lvm 安装在哪里都能正确工作。Windows 上不可用（除非显式 `--shell powershell`）。
+- **`lvm env`**：输出 `LVM_HOME`、各语言的 `current` 二进制目录，以及全局激活语言的 `GOPATH`、`FLUTTER_HOME`、`KOTLIN_HOME` 等环境变量。仅包含已安装或已全局激活的语言——从未安装过的语言不会出现在输出中，其变量也不会被改动。该命令同时记录用户原始环境值以便项目切换后恢复，重复执行不会产生重复 PATH 条目。Windows 输出 cmd.exe 语法。该命令是可选的，`lvm hook` 会自行初始化同样的状态。
+- **`lvm hook`**：输出自动切换脚本。默认自动检测当前 shell，可用 `--shell` 指定。bash 通过 `PROMPT_COMMAND`，zsh 通过 `chpwd` 钩子，fish 使用 `--on-variable PWD`，powershell 覆写 `prompt` 函数。进入含 `.lvmrc` 或 `.nvmrc` 的目录时执行 `lvm use --shell ...`，只修改当前 shell 环境，并在生效版本变化时向 stderr 输出 `lvm: node 15.14.0` 提示；离开项目时执行 `lvm use --reset --shell ...` 恢复全局版本。全程不改动全局软链接。使用 `current_exe()` 获取实际的二进制路径，无论 lvm 安装在哪里都能正确工作。Windows 上不可用（除非显式 `--shell powershell`）。
+- **`lvm use --shell <bash|zsh|fish|powershell>`**：输出项目级版本的激活代码（`LVM_<LANG>_VERSION`、`PATH` 及语言 HOME 变量）。`system` 会把该语言从 PATH 中移除，切换时会替换而非重复 PATH 条目。加 `--reset` 可清理覆盖。
+- **Shell 状态变量**：`LVM_<LANG>_VERSION`（项目版本）、`LVM_ACTIVE_DIR`（hook 检测到的项目根目录）、`LVM_PATH_PREFIX`（注入的 PATH 条目，用于恢复原顺序）。
 - **`lvm env --shell bash|zsh|fish`**：输出命令补全脚本。
 - **Node.js**：npm 全局包安装到对应版本目录，切换版本后不共享。
 - **Go**：`GOPATH` 自动设为 `$LVM_HOME/current/go/packages`（符号链接动态指向当前版本），`go install` 安装的二进制与系统和其他版本隔离。
@@ -411,7 +394,7 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 
 ```bash
 ~/.lvm/
-├── bin/                  # 全局符号链接（加入 PATH）
+├── bin/                  # 全局二进制符号链接（通过 current/ 的 PATH 条目生效）
 │   ├── node     -> current/node/bin/node
 │   ├── go       -> current/go/bin/go
 │   ├── java     -> current/java/bin/java
@@ -460,14 +443,8 @@ eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 │       ├── cargo/
 │       │   └── bin/
 │       └── ...
-├── aliases/              # 别名配置
-│   ├── node/
-│   │   └── default -> 22
-│   └── go/
-│       └── stable -> 1.22.0
 ├── cache/                # 版本列表缓存
-├── downloads/            # 下载缓存（安装包归档文件）
-└── default-packages      # Node.js 自动安装列表
+└── downloads/            # 下载缓存（安装包归档文件）
 ```
 
 在 Windows 上，官方 Node.js zip 包会把 `node.exe`、`npm.cmd`、`npx.cmd` 解压到版本目录根目录而非 `bin/` 子目录；lvm 会自动识别这两种布局。

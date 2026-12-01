@@ -30,3 +30,39 @@ pub fn resolve_nvmrc_version(raw: &str) -> Result<String> {
     }
     Ok(v.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serial_test::serial;
+
+    #[test]
+    fn resolve_passes_version_like_values_through() {
+        assert_eq!(resolve_nvmrc_version("20.14.0").unwrap(), "20.14.0");
+        assert_eq!(resolve_nvmrc_version(" 22 ").unwrap(), "22");
+        assert_eq!(resolve_nvmrc_version("v20.14.0").unwrap(), "v20.14.0");
+    }
+
+    #[test]
+    #[serial]
+    fn read_nvmrc_skips_blank_and_comment_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = std::env::current_dir().unwrap();
+        std::env::set_current_dir(dir.path()).unwrap();
+        std::fs::write(".nvmrc", "# pinned\n\n20.14.0\n22\n").unwrap();
+        let result = read_nvmrc();
+        std::env::set_current_dir(cwd).unwrap();
+        assert_eq!(result.unwrap().as_deref(), Some("20.14.0"));
+    }
+
+    #[test]
+    #[serial]
+    fn read_nvmrc_returns_none_without_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = std::env::current_dir().unwrap();
+        std::env::set_current_dir(dir.path()).unwrap();
+        let result = read_nvmrc();
+        std::env::set_current_dir(cwd).unwrap();
+        assert_eq!(result.unwrap(), None);
+    }
+}

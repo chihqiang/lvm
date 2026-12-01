@@ -1,4 +1,3 @@
-pub mod alias;
 pub mod checksum;
 pub mod config;
 pub mod display;
@@ -11,10 +10,7 @@ pub mod report;
 pub mod version;
 
 pub use checksum::verify_sha256;
-pub use fslink::{
-    CURRENT_DEFAULT_MARKER, CURRENT_MARKER, DEFAULT_MARKER, archive_ext, exe_suffix,
-    path_separator, remove_symlink,
-};
+pub use fslink::{CURRENT_MARKER, archive_ext, exe_suffix, path_separator, remove_symlink};
 pub use http::{
     download, download_and_install, fetch_from_mirror, fetch_with_cache, fetch_with_cache_ttl,
     get_url, set_offline, set_parallel_downloads,

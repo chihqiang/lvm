@@ -30,18 +30,6 @@ pub(crate) fn install_subcommand() -> Command {
                 .default_missing_value("*"),
         )
         .arg(
-            Arg::new("reinstall-packages-from")
-                .long("reinstall-packages-from")
-                .help("Reinstall global packages from a version")
-                .value_name("VERSION"),
-        )
-        .arg(
-            Arg::new("no-default")
-                .long("no-default")
-                .help("Do not set as default after install")
-                .action(clap::ArgAction::SetTrue),
-        )
-        .arg(
             Arg::new("offline")
                 .long("offline")
                 .help("Install from cache only (no network)")
@@ -51,15 +39,9 @@ pub(crate) fn install_subcommand() -> Command {
 
 fn use_subcommand() -> Command {
     Command::new("use")
-        .about("Switch to a specific version")
+        .about("Switch the global version, or print project shell activation")
         .arg(language_arg(false))
         .arg(version_arg(false, "Version to use"))
-        .arg(
-            Arg::new("no-default")
-                .long("no-default")
-                .help("Do not set as default")
-                .action(clap::ArgAction::SetTrue),
-        )
         .arg(
             Arg::new("skip-install")
                 .long("skip-install")
@@ -71,6 +53,19 @@ fn use_subcommand() -> Command {
                 .long("save")
                 .short('w')
                 .help("Write version to .lvmrc")
+                .action(clap::ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("shell")
+                .long("shell")
+                .help("Print shell activation code instead of changing global symlinks")
+                .value_name("SHELL")
+                .value_parser(["bash", "zsh", "fish", "powershell"]),
+        )
+        .arg(
+            Arg::new("reset")
+                .long("reset")
+                .help("Clear project-level version overrides (requires --shell)")
                 .action(clap::ArgAction::SetTrue),
         )
 }
@@ -107,21 +102,6 @@ fn which_subcommand() -> Command {
             false,
             "Version to show path for (default: current)",
         ))
-}
-
-fn alias_subcommand() -> Command {
-    Command::new("alias")
-        .about("Manage version aliases")
-        .arg(language_arg(true))
-        .arg(Arg::new("name").help("Alias name").required(false))
-        .arg(version_arg(false, "Version to alias to"))
-}
-
-fn unalias_subcommand() -> Command {
-    Command::new("unalias")
-        .about("Remove a version alias")
-        .arg(language_arg(true))
-        .arg(Arg::new("name").help("Alias name").required(true))
 }
 
 fn cache_subcommand() -> Command {
@@ -190,8 +170,6 @@ pub(crate) fn build_cli() -> Command {
         .subcommand(list_remote_subcommand())
         .subcommand(current_subcommand())
         .subcommand(which_subcommand())
-        .subcommand(alias_subcommand())
-        .subcommand(unalias_subcommand())
         .subcommand(cache_subcommand())
         .subcommand(uninstall_subcommand())
         .subcommand(prune_subcommand())

@@ -101,25 +101,19 @@ pub fn archive_ext() -> &'static str {
 }
 
 pub const CURRENT_MARKER: &str = " (current)";
-pub const DEFAULT_MARKER: &str = " (default)";
-pub const CURRENT_DEFAULT_MARKER: &str = " (current, default)";
 
 pub fn format_installed_versions(
     prefix: &str,
     current: Option<&str>,
-    default_ver: Option<&str>,
     versions: &[String],
 ) -> Vec<String> {
     versions
         .iter()
         .map(|v| {
-            let is_current = current == Some(v.as_str());
-            let is_default = default_ver == Some(v.as_str());
-            let suffix = match (is_current, is_default) {
-                (true, true) => CURRENT_DEFAULT_MARKER,
-                (true, false) => CURRENT_MARKER,
-                (false, true) => DEFAULT_MARKER,
-                (false, false) => "",
+            let suffix = if current == Some(v.as_str()) {
+                CURRENT_MARKER
+            } else {
+                ""
             };
             format!("{prefix}{v}{suffix}")
         })

@@ -55,8 +55,8 @@ impl Language for JavaLanguage {
         version::fetch_latest_lts_version()
     }
 
-    fn env_extra_vars(&self) -> Vec<(&'static str, std::path::PathBuf)> {
-        vec![("JAVA_HOME", self.current_link())]
+    fn env_extra_vars_at(&self, root: &std::path::Path) -> Vec<(&'static str, std::path::PathBuf)> {
+        vec![("JAVA_HOME", root.to_path_buf())]
     }
 }
 

@@ -26,10 +26,6 @@ pub(crate) fn tarball_prefix() -> &'static str {
     "node-v"
 }
 
-pub(crate) fn default_packages_filename() -> &'static str {
-    "default-packages"
-}
-
 fn os_name(system_os: &str) -> &str {
     match system_os {
         "macos" => "darwin",
@@ -56,20 +52,6 @@ pub(crate) fn target_arch() -> &'static str {
     arch_name(env::consts::ARCH)
 }
 
-pub(crate) fn npm_binary_name() -> &'static str {
-    "npm"
-}
-
-/// npm's executable name inside a Node install. Windows archives ship
-/// `npm.cmd` shims instead of a plain `npm` entry point.
-pub(crate) fn npm_executable_name() -> String {
-    if cfg!(windows) {
-        format!("{}.cmd", npm_binary_name())
-    } else {
-        npm_binary_name().to_string()
-    }
-}
-
 pub(crate) fn node_versions_cache_filename() -> &'static str {
     "node-versions.tab"
 }
@@ -87,5 +69,42 @@ impl NodeLanguage {
             target_arch(),
             language::archive_ext(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_and_arch_mapping_matches_node_dist_names() {
+        assert_eq!(os_name("macos"), "darwin");
+        assert_eq!(os_name("linux"), "linux");
+        assert_eq!(os_name("windows"), "win");
+        assert_eq!(arch_name("aarch64"), "arm64");
+        assert_eq!(arch_name("x86_64"), "x64");
+        assert_eq!(arch_name("x86"), "x86");
+    }
+
+    #[test]
+    fn download_url_and_filename_match_node_dist_layout() {
+        assert_eq!(
+            tarball_filename("22.11.0", "darwin", "arm64", "tar.gz"),
+            "node-v22.11.0-darwin-arm64.tar.gz"
+        );
+        assert_eq!(
+            download_url(
+                "https://nodejs.org/dist",
+                "22.11.0",
+                "linux",
+                "x64",
+                "tar.gz"
+            ),
+            "https://nodejs.org/dist/v22.11.0/node-v22.11.0-linux-x64.tar.gz"
+        );
+        assert_eq!(
+            download_url("https://nodejs.org/dist", "22.11.0", "win", "x64", "zip"),
+            "https://nodejs.org/dist/v22.11.0/node-v22.11.0-win-x64.zip"
+        );
     }
 }

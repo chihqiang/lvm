@@ -7,12 +7,11 @@ pub(crate) fn install(
     registry: &LanguageRegistry,
     language: &str,
     version: Option<&str>,
-    no_default: bool,
 ) -> Result<()> {
     let p = get_language(registry, language)?;
     let installed_version = p.install(version)?;
     flush();
-    p.use_version(&installed_version, !no_default)?;
+    p.use_version(&installed_version)?;
     flush();
     p.post_install(&installed_version)?;
     flush();
@@ -24,17 +23,16 @@ pub(crate) fn install(
 pub(crate) fn install_plans(
     registry: &LanguageRegistry,
     plans: &[(String, Option<String>)],
-    no_default: bool,
 ) -> Result<()> {
     if plans.len() <= 1 {
         for (lang, ver) in plans {
-            install(registry, lang, ver.as_deref(), no_default)?;
+            install(registry, lang, ver.as_deref())?;
         }
         return Ok(());
     }
 
     language::set_parallel_downloads(true);
-    let result = run_parallel_installs(registry, plans, no_default);
+    let result = run_parallel_installs(registry, plans);
     language::set_parallel_downloads(false);
     result
 }
@@ -42,7 +40,6 @@ pub(crate) fn install_plans(
 fn run_parallel_installs(
     registry: &LanguageRegistry,
     plans: &[(String, Option<String>)],
-    no_default: bool,
 ) -> Result<()> {
     std::thread::scope(|scope| {
         let handles: Vec<_> = plans
@@ -50,7 +47,7 @@ fn run_parallel_installs(
             .map(|(lang, ver)| {
                 let lang = lang.clone();
                 let ver = ver.clone();
-                scope.spawn(move || install(registry, &lang, ver.as_deref(), no_default))
+                scope.spawn(move || install(registry, &lang, ver.as_deref()))
             })
             .collect();
 

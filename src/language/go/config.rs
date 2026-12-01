@@ -47,3 +47,36 @@ pub(crate) fn go_versions_cache_filename() -> &'static str {
 pub(crate) fn go_versions_query_suffix() -> &'static str {
     "/?mode=json&include=all"
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_and_arch_mapping_matches_go_release_names() {
+        assert_eq!(os_name("macos"), "darwin");
+        assert_eq!(os_name("linux"), "linux");
+        assert_eq!(os_name("windows"), "windows");
+        assert_eq!(os_name("freebsd"), "freebsd");
+        assert_eq!(arch_name("aarch64"), "arm64");
+        assert_eq!(arch_name("x86_64"), "amd64");
+        assert_eq!(arch_name("x86"), "386");
+        assert_eq!(arch_name("riscv64"), "riscv64");
+    }
+
+    #[test]
+    fn download_url_and_filename_match_go_layout() {
+        assert_eq!(
+            tarball_filename("1.24.0", "darwin", "arm64", "tar.gz"),
+            "go1.24.0.darwin-arm64.tar.gz"
+        );
+        assert_eq!(
+            download_url("https://go.dev/dl", "1.24.0", "linux", "amd64", "tar.gz"),
+            "https://go.dev/dl/go1.24.0.linux-amd64.tar.gz"
+        );
+        assert_eq!(
+            download_url("https://go.dev/dl", "1.24.0", "windows", "386", "zip"),
+            "https://go.dev/dl/go1.24.0.windows-386.zip"
+        );
+    }
+}

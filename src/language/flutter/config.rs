@@ -45,3 +45,36 @@ pub(crate) fn releases_url() -> String {
 pub(crate) fn flutter_versions_cache_filename() -> &'static str {
     "flutter-versions.json"
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arch_mapping_matches_flutter_release_names() {
+        assert_eq!(arch_name("aarch64"), "arm64");
+        assert_eq!(arch_name("x86_64"), "x64");
+    }
+
+    #[test]
+    fn download_url_and_filename_match_flutter_release_layout() {
+        assert_eq!(
+            tarball_filename("3.29.0", "macos", "x64"),
+            "flutter_macos_3.29.0-stable.zip"
+        );
+        let url = download_url("3.29.0", "windows", "x64");
+        assert!(
+            url.ends_with("/stable/windows/flutter_windows_3.29.0-stable.zip"),
+            "{url}"
+        );
+    }
+
+    #[test]
+    fn releases_url_uses_the_current_os() {
+        let url = releases_url();
+        assert!(
+            url.ends_with(&format!("/releases_{}.json", target_os())),
+            "{url}"
+        );
+    }
+}

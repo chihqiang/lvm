@@ -15,9 +15,6 @@ pub const BIN_DIR: &str = "bin";
 /// Current version symlink directory (~/.lvm/current/)
 pub const CURRENT_DIR: &str = "current";
 
-/// Alias config directory name (~/.lvm/aliases/)
-pub const ALIASES_DIR: &str = "aliases";
-
 const DOWNLOADS_DIR: &str = "downloads";
 
 const CACHE_DIR_NAME: &str = "cache";
