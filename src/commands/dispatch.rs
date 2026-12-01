@@ -46,7 +46,7 @@ pub(crate) fn execute(
             });
             let effective_ver_ref: Option<&str> = lts_ver.as_deref().or(arg_ver);
 
-            let plans = match resolve_install_args(arg_lang, effective_ver_ref, registry) {
+            let mut plans = match resolve_install_args(arg_lang, effective_ver_ref, registry) {
                 Ok(p) => p,
                 Err(e) => {
                     if arg_lang.is_none() {
@@ -57,6 +57,19 @@ pub(crate) fn execute(
                     return Err(e);
                 }
             };
+            // A `.lvmrc` may legitimately pin a language to `system`; there is
+            // nothing to install, so skip it instead of failing the batch.
+            if arg_lang.is_none() && arg_ver.is_none() {
+                plans.retain(|(lang, ver)| {
+                    let is_system = ver
+                        .as_deref()
+                        .is_some_and(|v| v.trim() == config::SYSTEM_VERSION_KEYWORD);
+                    if is_system {
+                        output::info(format!("Skipping {lang}=system (nothing to install)"));
+                    }
+                    !is_system
+                });
+            }
             commands::install_plans(registry, &plans, no_default)?;
             if save && let Some(msg) = write_current_versions_to_lvmrc(registry, &plans)? {
                 output::info(msg);

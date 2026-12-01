@@ -30,7 +30,12 @@ pub(crate) fn debug(registry: &LanguageRegistry) {
                 Ok(None) => String::new(),
                 Err(ref e) => format!("<error: {e}>"),
             };
-            println!("  {name}: current={cur}");
+            let global = match lang.global_current_version() {
+                Ok(Some(v)) => v,
+                Ok(None) => String::new(),
+                Err(ref e) => format!("<error: {e}>"),
+            };
+            println!("  {name}: current={cur} global={global}");
         }
     }
     println!();

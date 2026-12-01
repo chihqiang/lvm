@@ -41,7 +41,14 @@ eval "$(lvm env)"
 eval "$(lvm hook)"
 ```
 
-`lvm env` 设置 `LVM_HOME`、将各语言的 `current` 二进制目录加入 PATH，并输出各语言的环境变量（如 `GOPATH`、`JAVA_HOME`、`FLUTTER_HOME`）——仅对存在全局激活版本的语言生效。`lvm hook` 启用进入目录时的**项目级**自动切换（当目录包含 `.lvmrc` 或 `.nvmrc` 时）。项目级切换只修改当前 shell 的环境变量，不会改动全局 `current` 软链接，因此不同终端可以同时使用不同版本。
+```fish
+# ~/.config/fish/config.fish
+lvm hook --shell fish | source
+```
+
+`lvm env` 设置 `LVM_HOME`、将各语言的 `current` 二进制目录加入 PATH，并输出各语言的环境变量（如 `GOPATH`、`JAVA_HOME`、`FLUTTER_HOME`）——仅对存在全局激活版本的语言生效，同时记录原始环境值以便项目切换后恢复。`lvm hook` 启用进入目录时的**项目级**自动切换（当目录包含 `.lvmrc` 或 `.nvmrc` 时）。项目级切换只修改当前 shell 的环境变量，不会改动全局 `current` 软链接，因此不同终端可以同时使用不同版本。
+
+`lvm hook` 自身也会初始化全局 PATH 与环境变量，因此 `lvm env` 是可选的（主要用于 `LVM_HOME` 以及无法加载 hook 的场景）。
 
 ## Quick Start
 
@@ -264,9 +271,9 @@ go=1.22.3
 
 **`.nvmrc` 兼容**：lvm 也会读取 `.nvmrc` 文件。`.lvmrc` 优先级高于 `.nvmrc`——两者同时存在时优先使用 `.lvmrc`。这意味着从 nvm/fnm 迁移无需额外配置——保留你的 `.nvmrc` 即可。
 
-执行 `lvm install`（不传参数）会一次安装 `.lvmrc` 中声明的所有版本。
+执行 `lvm install`（不传参数）会一次安装 `.lvmrc` 中声明的所有版本，`system` 条目会被跳过。
 
-lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`）自动切换所有声明的版本。仅含 `.nvmrc` 的项目也同样支持自动切换。
+lvm 进入该目录时（需在 shell 配置中 `eval "$(lvm hook)"`；fish 用 `lvm hook --shell fish | source`）自动切换所有声明的版本。仅含 `.nvmrc` 的项目也同样支持自动切换。值可以是精确/部分版本，也可以是别名（`default` 或自定义别名）。
 
 #### `.nvmrc` 文件格式
 
@@ -408,9 +415,10 @@ eval "$(lvm env)"    # PATH 和各语言环境变量
 eval "$(lvm hook)"   # .lvmrc / .nvmrc 自动切换 hook
 ```
 
-- **`lvm env`**：输出 `LVM_HOME`、各语言的 `current` 二进制目录，以及全局激活语言的 `GOPATH`、`FLUTTER_HOME`、`KOTLIN_HOME` 等环境变量，并记录用户原始环境值以便项目切换后恢复。Windows 输出 cmd.exe 语法。
+- **`lvm env`**：输出 `LVM_HOME`、各语言的 `current` 二进制目录，以及全局激活语言的 `GOPATH`、`FLUTTER_HOME`、`KOTLIN_HOME` 等环境变量，并记录用户原始环境值以便项目切换后恢复；重复执行不会产生重复 PATH 条目。Windows 输出 cmd.exe 语法。该命令是可选的，`lvm hook` 会自行初始化同样的状态。
 - **`lvm hook`**：输出自动切换脚本。默认自动检测当前 shell，可用 `--shell` 指定。bash 通过 `PROMPT_COMMAND`，zsh 通过 `chpwd` 钩子，fish 使用 `--on-variable PWD`，powershell 覆写 `prompt` 函数。进入含 `.lvmrc` 或 `.nvmrc` 的目录时执行 `lvm use --shell ...`，只修改当前 shell 环境；离开项目时执行 `lvm use --reset --shell ...` 恢复全局版本。全程不改动全局软链接。使用 `current_exe()` 获取实际的二进制路径，无论 lvm 安装在哪里都能正确工作。Windows 上不可用（除非显式 `--shell powershell`）。
-- **`lvm use --shell <bash|zsh|fish|powershell>`**：输出项目级版本的激活代码（`LVM_<LANG>_VERSION`、`PATH` 及语言 HOME 变量）。加 `--reset` 可清理覆盖。
+- **`lvm use --shell <bash|zsh|fish|powershell>`**：输出项目级版本的激活代码（`LVM_<LANG>_VERSION`、`PATH` 及语言 HOME 变量）。`system` 会把该语言从 PATH 中移除，切换时会替换而非重复 PATH 条目。加 `--reset` 可清理覆盖。
+- **Shell 状态变量**：`LVM_<LANG>_VERSION`（项目版本）、`LVM_ACTIVE_DIR`（hook 检测到的项目根目录）、`LVM_PATH_PREFIX`（注入的 PATH 条目，用于恢复原顺序）。
 - **`lvm env --shell bash|zsh|fish`**：输出命令补全脚本。
 - **Node.js**：npm 全局包安装到对应版本目录，切换版本后不共享。
 - **Go**：`GOPATH` 自动设为 `$LVM_HOME/current/go/packages`（符号链接动态指向当前版本），`go install` 安装的二进制与系统和其他版本隔离。

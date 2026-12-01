@@ -77,7 +77,13 @@ fn use_reset_clears_project_overrides() {
 
     let out = stdout(&output);
     assert!(out.contains("unset LVM_NODE_VERSION"), "{out}");
-    assert!(out.contains("export LVM_PATH_PREFIX=''"), "{out}");
+    // Reset falls back to the global environment, keeping the legacy bin
+    // directory as the last PATH entry.
+    let bin_prefix = format!(
+        "export LVM_PATH_PREFIX='{}:",
+        lvm_home(&temp).join("bin").display()
+    );
+    assert!(out.contains(&bin_prefix), "{out}");
 }
 
 #[test]
@@ -94,7 +100,7 @@ fn current_prefers_project_env_version() {
     assert!(output.status.success());
 
     assert!(
-        stdout(&output).contains("node: v20.0.0 (current)"),
+        stdout(&output).contains("node: v20.0.0 (project)"),
         "{}",
         stdout(&output)
     );
@@ -247,4 +253,182 @@ fn use_shell_system_override_removes_lvm_bin_from_path() {
         out.contains(&format!("'{}'", legacy_bin.display())),
         "system must strip legacy bin: {out}"
     );
+}
+
+#[test]
+fn install_skips_system_entries() {
+    let temp = TempDir::new().unwrap();
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=system\n").unwrap();
+
+    let output = run(&temp, &project, &["install"]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        stdout(&output).contains("Skipping node=system"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn repeated_activation_does_not_duplicate_path_entries() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=20.0.0\n").unwrap();
+
+    let lvm = lvm_bin();
+    let script = format!(
+        r#"
+set -e
+export PATH="/usr/bin:/bin"
+eval "$("{lvm}" env)"
+eval "$("{lvm}" use --shell bash)"
+export PATH="/opt/injected:$PATH"
+eval "$("{lvm}" use --shell bash)"
+count=$(printf '%s' "$PATH" | tr ':' '\n' | grep -c 'v20.0.0/bin' || true)
+echo "count=$count"
+echo "head=${{PATH%%:*}}"
+"#
+    );
+
+    let output = Command::new("bash")
+        .args(["--noprofile", "--norc", "-c", &script])
+        .current_dir(&project)
+        .env("XDG_DATA_HOME", temp.path())
+        .env("HOME", temp.path())
+        .env("USERPROFILE", temp.path())
+        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_BASE_INIT")
+        .env_remove("LVM_NODE_VERSION")
+        .output()
+        .unwrap();
+
+    let out = stdout(&output);
+    assert!(
+        output.status.success(),
+        "stderr: {}\nstdout: {out}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(out.contains("count=1"), "duplicate PATH entries: {out}");
+    assert!(
+        out.contains(&format!(
+            "head={}",
+            lvm_home(&temp).join("node/v20.0.0/bin").display()
+        )),
+        "project dir must stay first: {out}"
+    );
+}
+
+#[test]
+fn use_shell_resolves_alias_names_from_lvmrc() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v20.0.0", "node");
+    let aliases = lvm_home(&temp).join("aliases").join("node");
+    fs::create_dir_all(&aliases).unwrap();
+    fs::write(aliases.join("team"), "20.0.0").unwrap();
+
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=team\n").unwrap();
+
+    let output = run(&temp, &project, &["use", "--shell", "bash"]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let out = stdout(&output);
+    assert!(out.contains("export LVM_NODE_VERSION='20.0.0'"), "{out}");
+}
+
+#[test]
+fn current_reports_system_project_override() {
+    let temp = TempDir::new().unwrap();
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+
+    let output = command(&temp, &project)
+        .env("LVM_NODE_VERSION", "system")
+        .args(["current", "node"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+
+    assert!(
+        stdout(&output).contains("node: system (project)"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn hook_only_initializes_global_path_without_lvm_env() {
+    let temp = TempDir::new().unwrap();
+    write_fake_version(&temp, "node", "v22.0.0", "node");
+    let current_dir = lvm_home(&temp).join("current");
+    fs::create_dir_all(&current_dir).unwrap();
+    std::os::unix::fs::symlink(
+        lvm_home(&temp).join("node").join("v22.0.0"),
+        current_dir.join("node"),
+    )
+    .unwrap();
+    let project = temp.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".lvmrc"), "node=22.0.0\n").unwrap();
+
+    let lvm = lvm_bin();
+    let script = format!(
+        r#"
+export PATH="/usr/bin:/bin"
+eval "$("{lvm}" hook --shell bash)"
+__lvm_auto
+echo "head=${{PATH%%:*}}"
+cd "{project}"
+__lvm_auto
+echo "project=$LVM_NODE_VERSION"
+cd "{plain}"
+__lvm_auto
+echo "after=${{LVM_NODE_VERSION-<unset>}}"
+"#,
+        project = project.display(),
+        plain = temp.path().display(),
+    );
+
+    let output = Command::new("bash")
+        .args(["--noprofile", "--norc", "-c", &script])
+        .current_dir(temp.path())
+        .env("XDG_DATA_HOME", temp.path())
+        .env("HOME", temp.path())
+        .env("USERPROFILE", temp.path())
+        .env_remove("LVM_PATH_PREFIX")
+        .env_remove("LVM_BASE_INIT")
+        .env_remove("LVM_NODE_VERSION")
+        .output()
+        .unwrap();
+
+    let out = stdout(&output);
+    assert!(
+        output.status.success(),
+        "stderr: {}\nstdout: {out}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        out.contains(&format!(
+            "head={}",
+            lvm_home(&temp).join("current/node/bin").display()
+        )),
+        "hook must initialise the global PATH: {out}"
+    );
+    assert!(out.contains("project=22.0.0"), "{out}");
+    assert!(out.contains("after=<unset>"), "{out}");
 }

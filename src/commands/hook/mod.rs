@@ -34,32 +34,43 @@ const POSIX_AUTO: &str = r#"__lvm_auto() {
             eval "$out"
             unset LVM_ACTIVE_DIR
         fi
+    elif [ -z "${LVM_PATH_PREFIX-}" ]; then
+        # First run without `lvm env`: initialise the global PATH/vars.
+        if out="$(__BIN__ use --reset --shell "$__lvm_shell" 2>/dev/null)"; then
+            eval "$out"
+        fi
     fi
 }
 "#;
 
 const FISH_AUTO: &str = r#"function __lvm_auto --on-variable PWD --description "Auto-switch .lvmrc versions"
-    set dir $PWD
+    set -l dir "$PWD"
     while test -n "$dir"
         if test -f "$dir/__LVMRC__"; or test -f "$dir/__NVM__"
             set -l out (__BIN__ use --no-default --skip-install --shell fish 2>/dev/null | string collect)
-            if test -n "$out"
+            if test (count $out) -gt 0; and test -n "$out"
                 eval $out
                 set -gx LVM_ACTIVE_DIR "$dir"
             end
             return
         end
-        set parent (dirname "$dir")
+        set -l parent (dirname -- "$dir" | string collect)
         if test "$parent" = "$dir"
             break
         end
-        set dir $parent
+        set dir "$parent"
     end
     if set -q LVM_ACTIVE_DIR
         set -l out (__BIN__ use --reset --shell fish 2>/dev/null | string collect)
-        if test -n "$out"
+        if test (count $out) -gt 0; and test -n "$out"
             eval $out
             set -e LVM_ACTIVE_DIR
+        end
+    else if not set -q LVM_PATH_PREFIX
+        # First run without `lvm env`: initialise the global PATH/vars.
+        set -l out (__BIN__ use --reset --shell fish 2>/dev/null | string collect)
+        if test (count $out) -gt 0; and test -n "$out"
+            eval $out
         end
     end
 end
@@ -87,6 +98,13 @@ function global:prompt {
         if ($LASTEXITCODE -eq 0) {
             if ($out) { Invoke-Expression ($out -join "`n") }
             Remove-Item Env:LVM_ACTIVE_DIR -ErrorAction SilentlyContinue
+        }
+    }
+    elseif (-not $found -and -not $env:LVM_PATH_PREFIX) {
+        # First run without `lvm env`: initialise the global PATH/vars.
+        $out = & __BIN__ use --reset --shell powershell 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            if ($out) { Invoke-Expression ($out -join "`n") }
         }
     }
     & $__lvm_original_prompt
@@ -148,7 +166,7 @@ pub(crate) fn hook(shell: Option<&str>) {
         Some("bash") => hook_bash(),
         Some("zsh") => hook_zsh(),
         Some("fish") => hook_fish(),
-        Some("powershell") => hook_powershell(),
+        Some("powershell" | "pwsh") => hook_powershell(),
         None => {
             print_posix_auto("bash");
             println!(

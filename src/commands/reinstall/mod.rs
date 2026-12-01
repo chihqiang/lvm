@@ -86,7 +86,7 @@ pub(crate) fn reinstall_packages(
         return Ok(());
     }
 
-    let to_bin_dir = if let Some(cur) = lang.current_version()? {
+    let to_bin_dir = if let Some(cur) = lang.global_current_version()? {
         let bin_path = lang.binary_path(&cur)?;
         std::path::Path::new(&bin_path)
             .parent()

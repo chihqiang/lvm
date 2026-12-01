@@ -2,8 +2,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use anyhow::Result;
+use lvm::core::alias;
 use lvm::core::config;
-use lvm::language::LanguageRegistry;
+use lvm::language::{Language, LanguageRegistry};
 
 use crate::commands::shell::Shell;
 use crate::commands::{output, try_resolve_installed_local};
@@ -17,6 +18,16 @@ enum Planned {
 fn push_unique(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
     if !dirs.contains(&dir) {
         dirs.push(dir);
+    }
+}
+
+/// Resolve an alias (e.g. `default` or a user-defined name) to its version.
+/// Values that are not valid alias names (`lts/iron`, bare versions) are
+/// returned unchanged.
+fn resolve_alias(p: &dyn Language, value: &str) -> String {
+    match alias::get_alias(p.name(), value) {
+        Ok(Some(target)) => target,
+        Ok(None) | Err(_) => value.to_string(),
     }
 }
 
@@ -42,16 +53,23 @@ pub(crate) fn use_shell(
             continue;
         };
         let state = match version.as_deref() {
-            Some(v) if v.trim() == config::SYSTEM_VERSION_KEYWORD => Planned::System,
-            Some(v) => match try_resolve_installed_local(language, v)? {
-                Some(resolved) => Planned::Version(resolved),
-                None => {
-                    output::warn(format!(
-                        "{lang} {v} is not installed; using the global version"
-                    ));
-                    Planned::Fallback
+            Some(v) => {
+                let candidate = resolve_alias(language, v.trim());
+                let candidate = candidate.trim();
+                if candidate == config::SYSTEM_VERSION_KEYWORD {
+                    Planned::System
+                } else {
+                    match try_resolve_installed_local(language, candidate)? {
+                        Some(resolved) => Planned::Version(resolved),
+                        None => {
+                            output::warn(format!(
+                                "{lang} {v} is not installed; using the global version"
+                            ));
+                            Planned::Fallback
+                        }
+                    }
                 }
-            },
+            }
             None => {
                 output::warn(format!(
                     "No version specified for {lang}; using the global version"
@@ -151,6 +169,20 @@ pub(crate) fn use_shell(
         }
     }
 
+    // Always keep the legacy bin directory at the tail so behaviour without
+    // `lvm env` matches the previous setup once a project is left. It is
+    // omitted when a language is pinned to `system`, because the shared
+    // directory links every language to the global `current` version.
+    let any_system = names
+        .iter()
+        .any(|name| matches!(planned.get(*name), Some(Planned::System)));
+    if !any_system {
+        push_unique(
+            &mut path_dirs,
+            config::lvm_home_cached().join(config::BIN_DIR),
+        );
+    }
+
     lines.extend(shell.strip_old_path_prefix());
 
     let mut system_paths = Vec::new();
@@ -182,6 +214,10 @@ pub(crate) fn use_shell(
         }
     }
     lines.extend(shell.strip_paths(&system_paths));
+    // Drop any pre-existing duplicate copies of the entries we are about to
+    // prepend (for example a PATH inherited from a shell that used the old
+    // `~/.lvm/bin` setup).
+    lines.extend(shell.strip_paths(&path_dirs));
     lines.extend(shell.set_path_prefix(&path_dirs));
 
     println!("{}", lines.join("\n"));

@@ -41,7 +41,14 @@ eval "$(lvm env)"
 eval "$(lvm hook)"
 ```
 
-`lvm env` sets up `LVM_HOME`, adds each language's `current` binary directory to PATH, and outputs language-specific environment variables (e.g. `GOPATH`, `JAVA_HOME`, `FLUTTER_HOME`) — only for languages that have an active global version. `lvm hook` enables automatic **project-level** switching when entering a directory (when the directory contains `.lvmrc` or `.nvmrc` files). Project switching only changes the current shell's environment; it never modifies the global `current` symlink, so different terminals can use different versions at the same time.
+```fish
+# ~/.config/fish/config.fish
+lvm hook --shell fish | source
+```
+
+`lvm env` sets up `LVM_HOME`, adds each language's `current` binary directory to PATH, and outputs language-specific environment variables (e.g. `GOPATH`, `JAVA_HOME`, `FLUTTER_HOME`) — only for languages that have an active global version. It also snapshots the original environment so project overrides can be undone. `lvm hook` enables automatic **project-level** switching when entering a directory (when the directory contains `.lvmrc` or `.nvmrc` files). Project switching only changes the current shell's environment; it never modifies the global `current` symlink, so different terminals can use different versions at the same time.
+
+`lvm hook` initialises the global PATH and environment variables itself, so `lvm env` is optional (it is still useful for `LVM_HOME` and for shells where the hook is not loaded).
 
 ## Quick Start
 
@@ -264,9 +271,9 @@ Supports `#` comments and blank lines. Multiple languages can be specified in th
 
 **`.nvmrc` compatibility**: lvm also reads `.nvmrc` files. `.lvmrc` takes priority over `.nvmrc` — if both exist, `.lvmrc` is used. This ensures seamless migration from nvm/fnm — just keep your existing `.nvmrc` files.
 
-Run `lvm install` without arguments to install all versions declared in `.lvmrc` at once.
+Run `lvm install` without arguments to install all versions declared in `.lvmrc` at once. Entries pinned to `system` are skipped.
 
-lvm automatically switches all declared versions when entering the directory (requires `eval "$(lvm hook)"` in your shell config). `.nvmrc`-only projects are also supported for automatic switching.
+lvm automatically switches all declared versions when entering the directory (requires `eval "$(lvm hook)"` in your shell config; fish: `lvm hook --shell fish | source`). `.nvmrc`-only projects are also supported for automatic switching. Values may be exact or partial versions and alias names (`default` or a user-defined alias).
 
 #### `.nvmrc` file format
 
@@ -408,9 +415,10 @@ eval "$(lvm env)"    # PATH and language-specific env vars
 eval "$(lvm hook)"   # .lvmrc / .nvmrc auto-switch hook
 ```
 
-- **`lvm env`**: Outputs `LVM_HOME`, each language's `current` binary directory, and language-specific variables (`GOPATH`, `FLUTTER_HOME`, `KOTLIN_HOME`, ...) for globally active languages. It also snapshots the user's original environment so project overrides can be restored. Windows outputs cmd.exe syntax.
+- **`lvm env`**: Outputs `LVM_HOME`, each language's `current` binary directory, and language-specific variables (`GOPATH`, `FLUTTER_HOME`, `KOTLIN_HOME`, ...) for globally active languages. It also snapshots the user's original environment so project overrides can be restored, and is safe to re-evaluate (no duplicate PATH entries). Windows outputs cmd.exe syntax. Optional: `lvm hook` initialises the same state on its own.
 - **`lvm hook`**: Outputs the auto-switch script. Defaults to detecting the current shell; use `--shell` to override. bash uses `PROMPT_COMMAND`, zsh uses the `chpwd` hook, fish uses `--on-variable PWD`, powershell overrides the `prompt` function. On entering a directory containing `.lvmrc` or `.nvmrc`, it evaluates `lvm use --shell ...`, which only changes the current shell's environment. On leaving the project it evaluates `lvm use --reset --shell ...` to restore the global versions. It never changes global symlinks. Uses the actual binary path via `current_exe()` — works regardless of where `lvm` is installed. Not available on Windows (unless `--shell powershell` is explicitly given).
-- **`lvm use --shell <bash|zsh|fish|powershell>`**: Prints shell activation code for project-level versions (`LVM_<LANG>_VERSION`, `PATH`, and language home variables). Add `--reset` to clear overrides.
+- **`lvm use --shell <bash|zsh|fish|powershell>`**: Prints shell activation code for project-level versions (`LVM_<LANG>_VERSION`, `PATH`, and language home variables). `system` removes LVM from `PATH` for that language, and `PATH` entries are replaced (never duplicated) on each switch. Add `--reset` to clear overrides.
+- **Shell state variables**: `LVM_<LANG>_VERSION` (project version), `LVM_ACTIVE_DIR` (project root detected by the hook), and `LVM_PATH_PREFIX` (injected PATH entries, used to restore the previous order).
 - **`lvm env --shell bash|zsh|fish`**: Outputs command completion scripts.
 - **Node.js**: npm global packages are installed to the corresponding version directory; not shared after switching versions.
 - **Go**: `GOPATH` is automatically set to `$LVM_HOME/current/go/packages` (symlink dynamically points to the current version). Binaries installed via `go install` are isolated from the system and other versions.

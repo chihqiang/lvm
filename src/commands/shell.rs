@@ -111,10 +111,30 @@ impl Shell {
         }
     }
 
+    /// Remove the previously injected PATH entries. Entries are matched
+    /// individually so start-up scripts that prepend their own directories
+    /// cannot leave stale LVM entries behind.
     pub(crate) fn strip_old_path_prefix(self) -> Vec<String> {
         match self {
             Self::Bash | Self::Zsh => vec![
-                r#"if [ -n "${LVM_PATH_PREFIX-}" ]; then case "$PATH" in "$LVM_PATH_PREFIX"*) PATH="${PATH#"$LVM_PATH_PREFIX"}" ;; esac; fi"#.to_string(),
+                "if [ -n \"${LVM_PATH_PREFIX-}\" ]; then".to_string(),
+                "__lvm_strip_old() {".to_string(),
+                "local p out=".to_string(),
+                "if [ -n \"${ZSH_VERSION-}\" ]; then".to_string(),
+                "for p in \"${(@s.:.)PATH}\"; do".to_string(),
+                "case \"$LVM_PATH_PREFIX\" in *\"$p:\"*) ;; *) out=\"${out:+$out:}$p\" ;; esac".to_string(),
+                "done".to_string(),
+                "else".to_string(),
+                "local IFS=:".to_string(),
+                "for p in $PATH; do".to_string(),
+                "case \"$LVM_PATH_PREFIX\" in *\"$p:\"*) ;; *) out=\"${out:+$out:}$p\" ;; esac".to_string(),
+                "done".to_string(),
+                "fi".to_string(),
+                "PATH=\"$out\"".to_string(),
+                "}".to_string(),
+                "__lvm_strip_old".to_string(),
+                "unset -f __lvm_strip_old".to_string(),
+                "fi".to_string(),
             ],
             Self::Fish => vec![
                 "if set -q LVM_PATH_PREFIX; and test -n \"$LVM_PATH_PREFIX\"".to_string(),
@@ -129,8 +149,9 @@ impl Shell {
                 "end".to_string(),
             ],
             Self::PowerShell => vec![
-                "if ($env:LVM_PATH_PREFIX -and $env:PATH.StartsWith($env:LVM_PATH_PREFIX)) {".to_string(),
-                "$env:PATH = $env:PATH.Substring($env:LVM_PATH_PREFIX.Length)".to_string(),
+                "if ($env:LVM_PATH_PREFIX) {".to_string(),
+                "$__lvmOld = $env:LVM_PATH_PREFIX.Split(';') | Where-Object { $_ }".to_string(),
+                "$env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notin $__lvmOld }) -join ';'".to_string(),
                 "}".to_string(),
             ],
         }
@@ -142,27 +163,7 @@ impl Shell {
         }
 
         match self {
-            Self::Bash => {
-                let patterns = paths
-                    .iter()
-                    .map(|p| self.quote(&p.to_string_lossy()))
-                    .collect::<Vec<_>>()
-                    .join("|");
-                vec![
-                    "__lvm_strip_path() {".to_string(),
-                    "local p out= IFS=:".to_string(),
-                    "for p in $PATH; do".to_string(),
-                    format!("case \"$p\" in {patterns}) ;;"),
-                    "*) out=\"${out:+$out:}$p\" ;;".to_string(),
-                    "esac".to_string(),
-                    "done".to_string(),
-                    "PATH=\"$out\"".to_string(),
-                    "}".to_string(),
-                    "__lvm_strip_path".to_string(),
-                    "unset -f __lvm_strip_path".to_string(),
-                ]
-            }
-            Self::Zsh => {
+            Self::Bash | Self::Zsh => {
                 let patterns = paths
                     .iter()
                     .map(|p| self.quote(&p.to_string_lossy()))
@@ -171,11 +172,16 @@ impl Shell {
                 vec![
                     "__lvm_strip_path() {".to_string(),
                     "local p out=".to_string(),
-                    "for p in ${(s.:.)PATH}; do".to_string(),
-                    format!("case \"$p\" in {patterns}) ;;"),
-                    "*) out=\"${out:+$out:}$p\" ;;".to_string(),
-                    "esac".to_string(),
-                    "done".to_string(),
+                    "if [ -n \"${ZSH_VERSION-}\" ]; then".to_string(),
+                    format!(
+                        "for p in \"${{(@s.:.)PATH}}\"; do case \"$p\" in {patterns}) ;; *) out=\"${{out:+$out:}}$p\" ;; esac; done"
+                    ),
+                    "else".to_string(),
+                    "local IFS=:".to_string(),
+                    format!(
+                        "for p in $PATH; do case \"$p\" in {patterns}) ;; *) out=\"${{out:+$out:}}$p\" ;; esac; done"
+                    ),
+                    "fi".to_string(),
                     "PATH=\"$out\"".to_string(),
                     "}".to_string(),
                     "__lvm_strip_path".to_string(),
@@ -229,7 +235,14 @@ impl Shell {
             Self::Bash | Self::Zsh => {
                 let mut lines = vec![format!("export LVM_PATH_PREFIX={}", self.quote(&prefix))];
                 if !prefix.is_empty() {
-                    lines.push(format!("export PATH={}\"$PATH\"", self.quote(&prefix)));
+                    // Avoid a trailing empty PATH entry (which means "current
+                    // directory") when the inherited PATH is empty or unset.
+                    let trimmed = prefix.trim_end_matches(separator);
+                    lines.push(format!(
+                        "if [ -n \"${{PATH-}}\" ]; then export PATH={}\"$PATH\"; else export PATH={}; fi",
+                        self.quote(&prefix),
+                        self.quote(trimmed)
+                    ));
                 }
                 lines
             }
@@ -248,7 +261,12 @@ impl Shell {
             Self::PowerShell => {
                 let mut lines = vec![format!("$env:LVM_PATH_PREFIX = {}", self.quote(&prefix))];
                 if !prefix.is_empty() {
-                    lines.push(format!("$env:PATH = {} + $env:PATH", self.quote(&prefix)));
+                    let trimmed = prefix.trim_end_matches(separator);
+                    lines.push(format!(
+                        "if ($env:PATH) {{ $env:PATH = {} + $env:PATH }} else {{ $env:PATH = {} }}",
+                        self.quote(&prefix),
+                        self.quote(trimmed)
+                    ));
                 }
                 lines
             }
