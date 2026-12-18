@@ -44,10 +44,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: "${{ runner.os }}-rust-stable"
-          prefix-key: "${{ matrix.target }}"
           add-job-id-key: false
           cache-targets: false
-          save-if: false
 
 
       - name: Install musl tools
